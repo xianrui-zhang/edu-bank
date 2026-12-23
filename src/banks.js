@@ -1082,6 +1082,12 @@ const BANKS = {
         "unit": "分数的意义"
       },
       {
+        "kp": "可能性",
+        "grade": 5,
+        "volume": "up",
+        "unit": "可能性"
+      },
+      {
         "kp": "分数加减法",
         "grade": 5,
         "volume": "down",
@@ -1110,6 +1116,12 @@ const BANKS = {
         "grade": 5,
         "volume": "down",
         "unit": "用方程解决问题"
+      },
+      {
+        "kp": "确定位置",
+        "grade": 5,
+        "volume": "down",
+        "unit": "确定位置"
       },
       {
         "kp": "圆",

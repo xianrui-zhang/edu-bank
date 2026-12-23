@@ -77,6 +77,22 @@ assert.equal(addedEn, 1);
   assert.ok(en1.up.length >= 12 && en1.down.length >= 12, '一年级英语上下册词汇各应不少于 12 个');
 }
 
+// 五年级：数学上下册覆盖
+{
+  const g5Seen = { up: new Set(), down: new Set() };
+  for (const volume of ['up', 'down']) {
+    for (let i = 0; i < 500; i++) {
+      const mq = engine.gen('math', 5, undefined, volume);
+      assert.ok(engine._mathKpInVolume(mq.kp, 5, volume), `math grade5 ${volume} 出题 kp「${mq.kp}」应归属该册`);
+      g5Seen[volume].add(mq.kp.split('·')[0]);
+    }
+  }
+  for (const kp of ['小数除法', '轴对称与平移', '倍数与因数', '多边形面积', '分数的意义', '可能性'])
+    assert.ok(g5Seen.up.has(kp), `五年级上册应覆盖「${kp}」`);
+  for (const kp of ['分数加减法', '分数乘法', '分数除法', '长方体', '用方程解决问题', '确定位置'])
+    assert.ok(g5Seen.down.has(kp), `五年级下册应覆盖「${kp}」`);
+}
+
 // 内置题库结构：学科→版本→年级→册别
 assert.equal(BANKS.english.edition, '外研版');
 assert.equal(BANKS.math.edition, '北师大版');

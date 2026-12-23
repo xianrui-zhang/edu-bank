@@ -294,9 +294,22 @@ class QuestionEngine {
       return this._genQuantity();
     }
     if (g === 5) {
-      const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
-      const A = parseFloat(a), B = parseFloat(b);
-      return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "\u5C0F\u6570\u52A0\u6CD5", +(A + B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5") : this._input(`${Math.max(A, B)} \u2212 ${Math.min(A, B)} = ?`, "\u5C0F\u6570\u51CF\u6CD5", +Math.abs(A - B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
+      if (volume === "down" || Math.random() < 0.4) {
+        const t5 = this._rand(["fracAdd", "fracMul", "fracDiv", "box", "eq5", "pos5"]);
+        if (t5 === "fracAdd") return this._genFracAdd();
+        if (t5 === "fracMul") return this._genFracMul();
+        if (t5 === "fracDiv") return this._genFracDiv();
+        if (t5 === "box") return this._genBox();
+        if (t5 === "eq5") return this._genEq5();
+        return this._genPos5();
+      }
+      const t5 = this._rand(["decDiv", "symMove", "factor", "area5", "fracMean", "possibility"]);
+      if (t5 === "decDiv") return this._genDecDiv();
+      if (t5 === "symMove") return this._genSymMove();
+      if (t5 === "factor") return this._genFactor();
+      if (t5 === "area5") return this._genArea5();
+      if (t5 === "fracMean") return this._genFracMean();
+      return this._genPossibility();
     }
     const t = Math.random();
     if (t < 0.4) {
@@ -675,8 +688,7 @@ class QuestionEngine {
     const n = this._ri(4, 6), k = this._ri(8, 20), x = this._ri(2, 10);
     return this._input(`${n} 个数的平均数是 ${k}，其中 ${n - 1} 个数的和是 ${n * k - x}，剩下的那个数是多少？`, "由平均数求数", x, "先求出总数：平均数 × 个数。", "平均数·由平均数求数");
   }
-  _genObservation() {
-    const cfgs = [
+  _genObservation() {    const cfgs = [
       { desc: "3 个小正方体排成一横排", views: { front: 3, top: 3, side: 1 } },
       { desc: "2 个小正方体竖着叠成一摞", views: { front: 2, top: 1, side: 2 } },
       { desc: "6 个小正方体摆成两排，每排 3 个", views: { front: 3, top: 6, side: 2 } },
@@ -687,6 +699,163 @@ class QuestionEngine {
     const name = { front: "正面", top: "上面", side: "侧面" }[view];
     const ans = c.views[view];
     return this._choice(`用小正方体搭立体图形：${c.desc}。从${name}看到几个小正方形？`, "观察物体", ans, [1, 2, 3, 4, 6].filter((x) => x !== ans), "", "观察物体·三视图");
+  }
+  // ---------- 北师大版五年级上册 ----------
+  _genDecDiv() {
+    const b = this._ri(2, 9);
+    let q = this._ri(11, 99);
+    while ((b * q) % 10 === 0) q = this._ri(11, 99);
+    if (Math.random() < 0.5) return this._input(`${b * q} ÷ ${b} = ?`, "整数除以整数", q, "", "小数除法·整数除以整数");
+    return this._input(`${(b * q / 10).toFixed(1)} ÷ ${b} = ?`, "小数除以整数", +(q / 10).toFixed(1), "商的小数点要和被除数的小数点对齐。", "小数除法·小数除以整数");
+  }
+  _genSymMove() {
+    const items = [
+      { q: "正方形有几条对称轴？", a: "4 条", d: ["2 条", "1 条", "无数条"], kp: "轴对称与平移·对称轴" },
+      { q: "长方形有几条对称轴？", a: "2 条", d: ["4 条", "1 条", "无数条"], kp: "轴对称与平移·对称轴" },
+      { q: "圆有几条对称轴？", a: "无数条", d: ["4 条", "2 条", "1 条"], kp: "轴对称与平移·对称轴" },
+      { q: "等边三角形有几条对称轴？", a: "3 条", d: ["1 条", "2 条", "无数条"], kp: "轴对称与平移·对称轴" },
+      { q: "图形平移后，下列说法正确的是？", a: "形状、大小都不变，位置变了", d: ["形状变了，大小不变", "大小变了，形状不变", "形状和大小都变了"], kp: "轴对称与平移·平移" }
+    ];
+    const it = this._rand(items);
+    return this._choice(it.q, "轴对称与平移", it.a, it.d, "", it.kp);
+  }
+  _genFactor() {
+    const t = this._rand(["three", "five", "two", "count", "prime"]);
+    if (t === "count") {
+      const n = this._ri(12, 36);
+      const cnt = Array.from({ length: n }, (_, i) => i + 1).filter((d) => n % d === 0).length;
+      return this._input(`${n} 的因数一共有几个？`, "找因数", cnt, "一对一对地找因数，不重不漏。", "倍数与因数·因数");
+    }
+    if (t === "prime") {
+      const primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29];
+      const p = this._rand(primes);
+      const ds = [];
+      let guard = 0;
+      while (ds.length < 3 && guard++ < 60) {
+        const c = p + this._ri(-4, 9);
+        if (c > 3 && !primes.includes(c) && !ds.includes(c)) ds.push(c);
+      }
+      return this._choice("下面哪个数是质数（素数）？", "找质数", p, ds, "只有 1 和它本身两个因数的数是质数。", "倍数与因数·质数");
+    }
+    const m = { three: 3, five: 5, two: 2 }[t];
+    const name = { three: "3", five: "5", two: "2" }[t];
+    const ok = m * this._ri(4, 33);
+    const ds = [];
+    let guard = 0;
+    while (ds.length < 3 && guard++ < 60) {
+      const c = ok + this._ri(1, 15);
+      if (c % m !== 0 && !ds.includes(c)) ds.push(c);
+    }
+    return this._choice(`下面哪个数是 ${name} 的倍数？`, "倍数的特征", ok, ds, "2 的倍数个位是偶数；5 的倍数个位是 0 或 5；3 的倍数各数位之和是 3 的倍数。", "倍数与因数·倍数");
+  }
+  _genArea5() {
+    const t = this._rand(["para", "tri", "trapezoid", "formula"]);
+    if (t === "para") {
+      const a = this._ri(3, 15), h = this._ri(2, 12);
+      return this._input(`一个平行四边形的底是 ${a} 厘米，高是 ${h} 厘米，面积是多少平方厘米？`, "平行四边形面积", a * h, "平行四边形面积 = 底 × 高。", "多边形面积·平行四边形");
+    }
+    if (t === "tri") {
+      const h = this._ri(1, 6) * 2, a = this._ri(2, 18);
+      return this._input(`一个三角形的底是 ${a} 厘米，高是 ${h} 厘米，面积是多少平方厘米？`, "三角形面积", a * h / 2, "三角形面积 = 底 × 高 ÷ 2。", "多边形面积·三角形");
+    }
+    if (t === "trapezoid") {
+      const h = this._ri(1, 5) * 2, a = this._ri(2, 10), b = this._ri(a + 1, a + 12);
+      return this._input(`一个梯形上底 ${a} 厘米、下底 ${b} 厘米、高 ${h} 厘米，面积是多少平方厘米？`, "梯形面积", (a + b) * h / 2, "梯形面积 = (上底 + 下底) × 高 ÷ 2。", "多边形面积·梯形");
+    }
+    const items = [
+      { q: "平行四边形的面积公式是？", a: "底 × 高", d: ["底 × 高 ÷ 2", "(上底 + 下底) × 高 ÷ 2", "边长 × 边长"] },
+      { q: "三角形的面积公式是？", a: "底 × 高 ÷ 2", d: ["底 × 高", "(上底 + 下底) × 高 ÷ 2", "长 × 宽"] },
+      { q: "梯形的面积公式是？", a: "(上底 + 下底) × 高 ÷ 2", d: ["底 × 高", "底 × 高 ÷ 2", "边长 × 边长"] }
+    ];
+    const it = this._rand(items);
+    return this._choice(it.q, "面积公式", it.a, it.d, "", "多边形面积·公式");
+  }
+  _genFracMean() {
+    const items = [
+      { q: "把一个月饼平均分成 8 份，每份是它的几分之几？", a: "1/8", d: ["1/4", "3/8", "1/16"], kp: "分数的意义·分数", tip: "" },
+      { q: "5/9 的分数单位是？", a: "1/9", d: ["5/9", "1/5", "9/5"], kp: "分数的意义·分数单位", tip: "把单位「1」平均分成几份，每一份就是几分之一。" },
+      { q: "7/8 里面有几个 1/8？", a: "7", d: ["8", "1", "5"], kp: "分数的意义·分数单位", tip: "" },
+      { q: "比大小：3/7 ○ 5/7，○ 里应填什么？", a: "<", d: [">", "="], kp: "分数的意义·比大小", tip: "分母相同，分子大的分数大。" },
+      { q: "比大小：1/3 ○ 1/2，○ 里应填什么？", a: "<", d: [">", "="], kp: "分数的意义·比大小", tip: "分子相同，分母小的分数反而大。" }
+    ];
+    const it = this._rand(items);
+    return this._choice(it.q, "分数的意义", it.a, it.d, it.tip, it.kp);
+  }
+  _genPossibility() {
+    const items = [
+      { q: "盒子里有 6 个红球、2 个白球，任意摸一个，摸到（　）的可能性大。", a: "红球", d: ["白球", "一样大", "无法确定"] },
+      { q: "抛一枚硬币，正面朝上和反面朝上的可能性（　）。", a: "一样大", d: ["正面朝上大", "反面朝上大", "无法确定"] },
+      { q: "盒子里有 3 个红球、3 个白球，任意摸一个，摸到红球和白球的可能性（　）。", a: "一样大", d: ["红球大", "白球大", "无法确定"] }
+    ];
+    const it = this._rand(items);
+    return this._choice(it.q, "可能性", it.a, it.d, "数量多的可能性大；数量相同则可能性相等。", "可能性·可能性大小");
+  }
+  // ---------- 北师大版五年级下册 ----------
+  _genFracAdd() {
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    const t = this._rand(["same", "half"]);
+    if (t === "same") {
+      let c = 7, a = 2, b = 3;
+      for (let tries = 0; tries < 60; tries++) {
+        c = this._ri(5, 9); a = this._ri(1, c - 2); b = this._ri(1, c - a - 1);
+        if (gcd(a + b, c) === 1 && gcd(b, c) === 1 && gcd(a, c) === 1) break;
+      }
+      if (Math.random() < 0.5) {
+        return this._input(`${a}/${c} + ${b}/${c} = ？（用分数作答，如 3/4）`, "同分母分数加法", `${a + b}/${c}`, "同分母分数相加减，分母不变，只把分子相加减。", "分数加减法·同分母");
+      }
+      return this._input(`${a + b}/${c} − ${a}/${c} = ？（用分数作答，如 3/4）`, "同分母分数减法", `${b}/${c}`, "", "分数加减法·同分母");
+    }
+    const d = this._rand([3, 5, 7, 9]);
+    if (Math.random() < 0.5) return this._input(`1/2 + 1/${d} = ？（用分数作答，如 3/4）`, "异分母分数加法", `${d + 2}/${2 * d}`, "先通分再计算。", "分数加减法·异分母");
+    return this._input(`1/2 − 1/${d} = ？（用分数作答，如 3/4）`, "异分母分数减法", `${d - 2}/${2 * d}`, "先通分再计算。", "分数加减法·异分母");
+  }
+  _genFracMul() {
+    const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+    const t = this._rand(["int", "frac"]);
+    if (t === "int") {
+      const c = this._ri(2, 5), a = this._ri(1, 5), b = this._ri(2, 9);
+      const num = c * a, den = b, g = gcd(num, den);
+      const ansStr = `${num / g}/${den / g}`;
+      const ds = [num !== den * g ? `${num}/${den}` : `${num + 1}/${den}`, `${num}/${den + 1}`, `${num + 1}/${den}`].filter((x) => x !== ansStr);
+      return this._choice(`${c} × ${a}/${b} = ?`, "整数乘分数", ansStr, [...new Set(ds)].slice(0, 3), "分子与整数相乘，分母不变，能约分要约分。", "分数乘法·整数乘分数");
+    }
+    const b1 = this._ri(2, 5), a1 = this._ri(1, b1 - 1), b2 = this._ri(2, 5), a2 = this._ri(1, b2 - 1);
+    const num = a1 * a2, den = b1 * b2, g = gcd(num, den);
+    const ansStr = `${num / g}/${den / g}`;
+    const ds = [num !== den ? `${num}/${den}` : `${num + 1}/${den}`, `${num}/${den + 1}`, `${num + 1}/${den}`].filter((x) => x !== ansStr);
+    return this._choice(`${a1}/${b1} × ${a2}/${b2} = ?`, "分数乘分数", ansStr, [...new Set(ds)].slice(0, 3), "分子乘分子，分母乘分母，能约分要约分。", "分数乘法·分数乘分数");
+  }
+  _genFracDiv() {
+    const a = this._ri(2, 9), b = this._ri(2, 6);
+    return this._input(`${a} ÷ 1/${b} = ?`, "除以分数", a * b, "除以一个不为 0 的数，等于乘这个数的倒数。", "分数除法·除以分数");
+  }
+  _genBox() {
+    const t = this._rand(["cuboidV", "cuboidS", "cubeV", "cubeS"]);
+    if (t === "cuboidV") {
+      const a = this._ri(2, 9), b = this._ri(2, 9), c = this._ri(2, 9);
+      return this._input(`一个长方体长 ${a} 厘米、宽 ${b} 厘米、高 ${c} 厘米，体积是多少立方厘米？`, "长方体体积", a * b * c, "长方体体积 = 长 × 宽 × 高。", "长方体·体积");
+    }
+    if (t === "cuboidS") {
+      const a = this._ri(2, 9), b = this._ri(2, 9), c = this._ri(2, 9);
+      return this._input(`一个长方体长 ${a} 厘米、宽 ${b} 厘米、高 ${c} 厘米，表面积是多少平方厘米？`, "长方体表面积", 2 * (a * b + a * c + b * c), "表面积 = (长×宽 + 长×高 + 宽×高) × 2。", "长方体·表面积");
+    }
+    const a = this._ri(2, 7);
+    if (t === "cubeV") return this._input(`一个正方体棱长 ${a} 厘米，体积是多少立方厘米？`, "正方体体积", a * a * a, "正方体体积 = 棱长 × 棱长 × 棱长。", "长方体·正方体体积");
+    return this._input(`一个正方体棱长 ${a} 厘米，表面积是多少平方厘米？`, "正方体表面积", 6 * a * a, "正方体表面积 = 棱长² × 6。", "长方体·正方体表面积");
+  }
+  _genEq5() {
+    if (Math.random() < 0.5) {
+      const x = this._ri(3, 8), p = this._ri(2, 5), chg = this._ri(1, 6);
+      return this._input(`小明买了 x 支铅笔，每支 ${p} 元，付了 ${p * x + chg} 元，找回 ${chg} 元。x = ?`, "列方程解决问题", x, "等量关系：每支价钱 × 支数 + 找回 = 付出的钱。", "用方程解决问题·列方程");
+    }
+    const x = this._ri(3, 9), m = this._ri(2, 4);
+    return this._input(`果园里有梨树 x 棵，苹果树的棵数是梨树的 ${m} 倍，两种果树一共有 ${x * (1 + m)} 棵。x = ?`, "列方程解决问题", x, "等量关系：梨树 + 梨树的 m 倍 = 总数。", "用方程解决问题·列方程");
+  }
+  _genPos5() {
+    const c = this._ri(1, 6), r = this._ri(1, 6);
+    const ans = `(${c},${r})`;
+    const ds = [`(${r},${c})`, `(${c + 1},${r})`, `(${c},${r + 1})`].filter((x) => x !== ans);
+    return this._choice(`小明在教室里第 ${c} 列第 ${r} 行，用数对表示他的位置是（　）。`, "用数对确定位置", ans, ds, "用数对表示位置，一般先写列，再写行。", "确定位置·数对");
   }
   // ==================== 语文（人教版统编，按 年级→册别 取题池） ====================
   _genChinese(grade, volume) {
