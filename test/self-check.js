@@ -53,6 +53,30 @@ assert.equal(added, 1);
 const addedEn = engine.importBank('english', [{ en: 'dragon', zh: '龙', grade: 3, volume: 'up' }]);
 assert.equal(addedEn, 1);
 
+// 一年级：三科上下册覆盖
+{
+  const g1Seen = { up: new Set(), down: new Set() };
+  for (const volume of ['up', 'down']) {
+    for (let i = 0; i < 400; i++) {
+      const mq = engine.gen('math', 1, undefined, volume);
+      assert.ok(engine._mathKpInVolume(mq.kp, 1, volume), `math grade1 ${volume} 出题 kp「${mq.kp}」应归属该册`);
+      g1Seen[volume].add(mq.kp.split('·')[0]);
+    }
+  }
+  for (const kp of ['10以内加减法', '比大小', '认识图形', '认识钟表', '20以内加减法'])
+    assert.ok(g1Seen.up.has(kp), `一年级上册应覆盖「${kp}」`);
+  for (const kp of ['20以内加减法', '100以内数的认识', '100以内加法', '100以内减法', '有趣的图形'])
+    assert.ok(g1Seen.down.has(kp), `一年级下册应覆盖「${kp}」`);
+  // 一年级语文：上/下册古诗都能出，量词题型可用
+  assert.ok(BANKS.chinese.grades[1].up.poems.length >= 5 && BANKS.chinese.grades[1].down.poems.length >= 6, '一年级古诗应按册归位');
+  let gotMeasure = false;
+  for (let i = 0; i < 60 && !gotMeasure; i++) gotMeasure = engine.gen('chinese', 1, '量词').sub === '量词填空';
+  assert.ok(gotMeasure, '一年级语文应能量词填空题');
+  // 一年级英语词汇量
+  const en1 = BANKS.english.words[1];
+  assert.ok(en1.up.length >= 12 && en1.down.length >= 12, '一年级英语上下册词汇各应不少于 12 个');
+}
+
 // 内置题库结构：学科→版本→年级→册别
 assert.equal(BANKS.english.edition, '外研版');
 assert.equal(BANKS.math.edition, '北师大版');

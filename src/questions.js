@@ -156,8 +156,16 @@ class QuestionEngine {
   _genMath(grade, volume) {
     if (!volume) return this._genMathCore(grade, "");
     let q = this._genMathCore(grade, volume);
-    for (let i = 0; i < 40 && this._mathVolumeOf(q.kp, grade) !== volume; i++) q = this._genMathCore(grade, volume);
+    for (let i = 0; i < 40 && !this._mathKpInVolume(q.kp, grade, volume); i++) q = this._genMathCore(grade, volume);
     return q;
+  }
+  _mathKpInVolume(kp, grade, volume) {
+    const cat = BANKS.math.catalog || [];
+    for (const c of cat) {
+      if (c.grade !== grade) continue;
+      if ((kp === c.kp || kp.startsWith(c.kp)) && c.volume === volume) return true;
+    }
+    return false;
   }
   _mathVolumeOf(kp, grade) {
     const cat = BANKS.math.catalog || [];
@@ -175,13 +183,70 @@ class QuestionEngine {
     }
     const g = grade;
     if (g === 1) {
-      const t2 = Math.random() < 0.5 ? "a10" : "a20";
+      if (volume === "down" || Math.random() < 0.4) {
+        const t1 = this._rand(["a20borrow", "num100", "add100", "flat"]);
+        if (t1 === "a20borrow") {
+          const a = this._ri(11, 18), b = this._ri(a - 9, 9);
+          return this._input(`${a} − ${b} = ?`, "20以内退位减", a - b, "个位不够减，用「破十法」或「想加算减」。", "20以内加减法");
+        }
+        if (t1 === "num100") {
+          if (Math.random() < 0.5) {
+            const t = this._ri(1, 9), u = this._ri(0, 9);
+            return this._input(`${t} 个十和 ${u} 个一组成的数是多少？`, "100以内数的组成", t * 10 + u, "几个十就是几十，再加几个一。", "100以内数的认识");
+          }
+          let a = this._ri(21, 99), b = this._ri(21, 99);
+          while (b === a) b = this._ri(21, 99);
+          const ans = a > b ? ">" : "<";
+          return this._choice(`比大小：${a} ○ ${b}，○ 里应填什么？`, "100以内比大小", ans, [">", "<", "="].filter((x) => x !== ans), "先比十位，十位相同再比个位。", "100以内数的认识");
+        }
+        if (t1 === "add100") {
+          if (Math.random() < 0.5) {
+            const aT = this._ri(1, 8), aU = this._ri(1, 8), bT = this._ri(1, 9 - aT), bU = this._ri(1, 9 - aU);
+            return this._input(`${aT * 10 + aU} + ${bT * 10 + bU} = ?`, "100以内不进位加", (aT + bT) * 10 + aU + bU, "", "100以内加法");
+          }
+          const aT = this._ri(2, 9), aU = this._ri(1, 8), sT = this._ri(1, aT - 1), sU = this._ri(1, aU);
+          return this._input(`${aT * 10 + aU} − ${sT * 10 + sU} = ?`, "100以内不退位减", (aT - sT) * 10 + aU - sU, "", "100以内减法");
+        }
+        const items = [
+          { q: "红领巾的形状是哪种图形？", a: "三角形", d: ["圆形", "正方形", "长方形"] },
+          { q: "方手帕的形状是哪种图形？", a: "正方形", d: ["三角形", "圆形", "长方形"] },
+          { q: "硬币的形状是哪种图形？", a: "圆形", d: ["三角形", "正方形", "长方形"] },
+          { q: "教室门的形状是哪种图形？", a: "长方形", d: ["三角形", "圆形", "正方形"] },
+          { q: "车轮的形状是哪种图形？", a: "圆形", d: ["三角形", "正方形", "长方形"] },
+          { q: "三角板的形状是哪种图形？", a: "三角形", d: ["圆形", "正方形", "长方形"] },
+          { q: "数学书封面的形状是哪种图形？", a: "长方形", d: ["三角形", "圆形", "正方形"] },
+          { q: "魔方每个面的形状是哪种图形？", a: "正方形", d: ["三角形", "圆形", "长方形"] }
+        ];
+        const it = this._rand(items);
+        return this._choice(it.q, "认识图形", it.a, it.d, "", "有趣的图形");
+      }
+      const t2 = this._rand(["a10", "a20carry", "compare10", "clock", "solid"]);
       if (t2 === "a10") {
         const a2 = this._ri(1, 9), b2 = this._ri(1, 9 - a2 + 1);
-        return Math.random() < 0.5 ? this._input(`${a2} + ${b2} = ?`, "10\u4EE5\u5185\u52A0\u6CD5", a2 + b2, "", "10\u4EE5\u5185\u52A0\u51CF\u6CD5") : this._input(`${a2 + b2} - ${a2} = ?`, "10\u4EE5\u5185\u51CF\u6CD5", b2, "", "10\u4EE5\u5185\u52A0\u51CF\u6CD5");
+        return Math.random() < 0.5 ? this._input(`${a2} + ${b2} = ?`, "10以内加法", a2 + b2, "", "10以内加减法") : this._input(`${a2 + b2} - ${a2} = ?`, "10以内减法", b2, "", "10以内加减法");
       }
-      const a = this._ri(5, 18), b = this._ri(2, 20 - a);
-      return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "20\u4EE5\u5185\u52A0\u6CD5", a + b, "", "20\u4EE5\u5185\u52A0\u51CF\u6CD5") : this._input(`${a + b} - ${b} = ?`, "20\u4EE5\u5185\u51CF\u6CD5", a, "", "20\u4EE5\u5185\u52A0\u51CF\u6CD5");
+      if (t2 === "a20carry") {
+        const a = this._ri(2, 9), b = this._ri(10 - a, 9);
+        return this._input(`${a} + ${b} = ?`, "20以内进位加", a + b, "个位相加满十，向十位进一（凑十法）。", "20以内加减法");
+      }
+      if (t2 === "compare10") {
+        let a = this._ri(1, 10), b = this._ri(1, 10);
+        while (b === a) b = this._ri(1, 10);
+        const ans = a > b ? ">" : "<";
+        return this._choice(`比大小：${a} ○ ${b}，○ 里应填什么？`, "比大小", ans, [">", "<", "="].filter((x) => x !== ans), "", "比大小");
+      }
+      if (t2 === "clock") {
+        const h = this._ri(1, 12);
+        return this._input(`钟面上分针指向 12，时针指向 ${h}，是几时？`, "认识钟表", h, "分针指向 12 是整时，时针指向几就是几时。", "认识钟表");
+      }
+      const items = [
+        { q: "足球的形状像哪种立体图形？", a: "球", d: ["圆柱", "正方体", "长方体"] },
+        { q: "魔方的形状是哪种立体图形？", a: "正方体", d: ["球", "圆柱", "长方体"] },
+        { q: "牙膏盒的形状是哪种立体图形？", a: "长方体", d: ["球", "圆柱", "正方体"] },
+        { q: "易拉罐的形状是哪种立体图形？", a: "圆柱", d: ["球", "正方体", "长方体"] }
+      ];
+      const it = this._rand(items);
+      return this._choice(it.q, "认识图形", it.a, it.d, "", "认识图形·立体图形");
     }
     if (g === 2) {
       if (Math.random() < 0.5) {
@@ -671,11 +736,11 @@ class QuestionEngine {
       return this._choice(it.q, sub, ans, ds.slice(0, 3), it.tip || "", kp || it.kp || sub);
     };
     const C = {};
-    for (const cat of ["poems", "polyphones", "confuse", "synonyms", "antonyms", "idioms", "rhetoric", "conjunctions", "sentenceFix", "meanings", "collocations", "accumulation", "literature", "pinyinWords", "sentenceRewrite", "reading"]) {
+    for (const cat of ["poems", "polyphones", "confuse", "synonyms", "antonyms", "idioms", "rhetoric", "conjunctions", "sentenceFix", "meanings", "collocations", "accumulation", "literature", "pinyinWords", "sentenceRewrite", "reading", "measures"]) {
       const p = catPool(cat);
       if (p.length) C[cat] = p;
     }
-    const pairs = [["poemNext", "poems"], ["poemAuthor", "poems"], ["polyphone", "polyphones"], ["confuse", "confuse"], ["synonym", "synonyms"], ["antonym", "antonyms"], ["idiom", "idioms"], ["rhetoric", "rhetoric"], ["conjunction", "conjunctions"], ["sentenceFix", "sentenceFix"], ["meaning", "meanings"], ["collocation", "collocations"], ["accumulation", "accumulation"], ["literature", "literature"], ["pinyinWords", "pinyinWords"], ["sentenceRewrite", "sentenceRewrite"], ["reading", "reading"]];
+    const pairs = [["poemNext", "poems"], ["poemAuthor", "poems"], ["polyphone", "polyphones"], ["confuse", "confuse"], ["synonym", "synonyms"], ["antonym", "antonyms"], ["idiom", "idioms"], ["rhetoric", "rhetoric"], ["conjunction", "conjunctions"], ["sentenceFix", "sentenceFix"], ["meaning", "meanings"], ["collocation", "collocations"], ["accumulation", "accumulation"], ["literature", "literature"], ["pinyinWords", "pinyinWords"], ["sentenceRewrite", "sentenceRewrite"], ["reading", "reading"], ["measure", "measures"]];
     const opts = pairs.filter(([n, cat]) => C[cat]).map(([n]) => n);
     const t = this._rand(opts);
     if (t === "poemNext") {
@@ -728,6 +793,7 @@ class QuestionEngine {
     if (t === "literature") return fromPool(C.literature, "\u6587\u5B66\u5E38\u8BC6", "\u6587\u5B66\u5E38\u8BC6");
     if (t === "pinyinWords") return fromPool(C.pinyinWords, "\u770B\u62FC\u97F3\u5199\u8BCD\u8BED", "\u770B\u62FC\u97F3\u5199\u8BCD\u8BED");
     if (t === "sentenceRewrite") return fromPool(C.sentenceRewrite, "\u53E5\u5B50\u6539\u5199", "\u53E5\u5B50\u6539\u5199");
+    if (t === "measure") return fromPool(C.measures, "\u91CF\u8BCD\u586B\u7A7A", "\u91CF\u8BCD");
     const art = this._rand(C.reading);
     const item = this._rand(art.questions);
     return this._choice(item.q, "\u9605\u8BFB\u7406\u89E3", item.a, item.ds, "", "\u9605\u8BFB\u7406\u89E3", `\u300A${art.title}\u300B
