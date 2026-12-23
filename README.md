@@ -46,8 +46,8 @@ import { QuestionEngine, statStore } from 'edu-bank';
 ```js
 const engine = new QuestionEngine();
 
-// 1. 出题。科目：pinyin | english | math | chinese；年级 1-6
-const q = engine.gen('math', 4);
+// 1. 出题。科目：pinyin | english | math | chinese；年级 1-6；册别 'up' | 'down' 可选
+const q = engine.gen('math', 4, undefined, 'up');
 
 // 2. 用你自己的 UI 展示 q.text / q.options，收集答案并判定
 const ok = q.input
@@ -96,8 +96,8 @@ statStore.masterWrong(q.text);   // 标记已掌握
 statStore.report();              // 正确率/薄弱知识点/连续天数等报表
 ```
 
-自定义题库格式见 `BANK_TEMPLATE`（拼音 `{h,p}`、英语 `{en,zh,grade}`、
-数学 `{q,a,kp}`、语文 `{q,a,kp,options?,passage?}`）。
+自定义题库格式见 `BANK_TEMPLATE`（拼音 `{h,p}`、英语 `{en,zh,grade,volume?}`、
+数学 `{q,a,kp,volume?}`、语文 `{q,a,kp,options?,passage?,volume?}`）。
 
 ## 知识点整理规范
 
@@ -105,30 +105,43 @@ statStore.report();              // 正确率/薄弱知识点/连续天数等报
 
 | 学科 | 教材版本 | 说明 |
 |---|---|---|
-| 语文 | **人教版**（统编版，最新版） | 含拼音，1–6 年级 |
+| 语文 | **人教版**（统编版，最新版） | 含拼音（拼音集中在一年级上册），1–6 年级 |
 | 数学 | **北师大版**（最新版） | 1–6 年级 |
 | 英语 | **外研版**（最新版） | 1–6 年级 |
 
-### 结构约定
+### 结构约定（已落地）
 
-每门学科按 **年级（1–6）→ 册别（上册 / 下册）→ 单元 → 知识点** 四级组织：
+每门学科按 **学科 → 版本 → 年级（1–6）→ 册别（up=上册 / down=下册）** 组织：
 
-- `subject`（科目）与 `edition`（版本：人教版 / 北师大版 / 外研版）一一对应，不得混排；
-- `volume` 取值固定为 `up`（上册）/ `down`（下册），两册覆盖全学年，不允许只有一册；
-- 每个知识点（`kp`）归属唯一的「年级 + 册别 + 单元」路径，出题统计/错题本按 `kp` 聚合时能还原教材目录结构；
-- 原按整学年组织的旧数据（如语文四年级题、英语 `grade` 单字段）需迁移为带册别的新结构。
+- `BANKS.<subject>.edition` 标注教材版本，与学科一一对应，不得混排；
+- 每个年级分 `up` / `down` 两册；不绑定单元的通用语言能力类题型归入 `common`（两册共用）；
+- 数学知识点目录 `BANKS.math.catalog`：每条 `{kp, grade, volume, unit}`，`kp` 按前缀匹配，
+  出题引擎据此把生成的题过滤到指定册别（目录同时是加题时的单元索引）；
+- 统计/错题本按 `kp` 聚合，可还原教材目录结构。
 
-### 题库数据目标格式（示意）
+### 出题 API
 
 ```js
-// subject -> grade -> volume -> 单元/知识点条目
-BANKS.math[4].up // 北师大版四年级上册：如「认识更大的数」「乘法」「运算律」…
-BANKS.chinese[4].down // 人教版四年级下册：如第一单元古诗、第二单元阅读…
-BANKS.english[3].up // 外研版三年级上册：词汇/句型，按模块组织
+engine.gen(subject, grade, kp?, volume?)   // volume: 'up' | 'down'，缺省不限册别
+engine.genPair(subject, grade, volume?)
+engine.config.volume = 'up';               // 也可全局配置
+```
+
+### 题库数据结构（现状）
+
+```js
+BANKS.pinyin                    // 人教版一年级上册（edition/grade/volume 元信息）
+BANKS.english.words[3].up       // 外研版三年级上册词汇 [{en, zh}]
+BANKS.math.catalog              // 北师大版知识点目录 [{kp, grade, volume, unit}]
+BANKS.chinese.grades[4].up      // 人教版四上：{ poems, literature }
+BANKS.chinese.grades[4].down    // 人教版四下：{ poems, literature }
+BANKS.chinese.grades[4].common  // 四年级通用题型（多音字/成语/病句/阅读…）
 ```
 
 > 加题前先确认该知识点落在哪个版本、哪个年级、哪一册，再写入对应位置；
 > 不确定单元归属的题，先查教材目录再入库，禁止凭印象挂 `kp`。
+> 待办：英语词汇目前按年级内顺序对半分册，待逐词校准外研版模块；
+> 数学程序化出题仅覆盖目录中的部分知识点，目录中其余单元是加题蓝图。
 
 ## 与游戏解耦
 

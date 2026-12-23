@@ -21,11 +21,43 @@ assert.ok(statStore.wrongQuestions().some(w => w.text === q.text), '答错的题
 const kpq = engine.gen('math', 4, '四则混合运算');
 assert.equal(kpq.kp, '四则混合运算');
 
-// 自定义题库导入
-const added = engine.importBank('math', [{ q: '1+1=?', a: '2' }]);
-assert.equal(added, 1);
+// 按册别出题（数学：北师大版，kp 需落在对应册的知识点目录里）
+for (const volume of ['up', 'down']) {
+  for (let i = 0; i < 20; i++) {
+    const mq = engine.gen('math', 4, undefined, volume);
+    assert.ok(mq.text, `math grade4 ${volume} 应能出题`);
+    const vol = engine._mathVolumeOf(mq.kp, 4);
+    assert.equal(vol, volume, `math ${volume} 出题 kp「${mq.kp}」应归属该册`);
+  }
+}
 
-// 内置题库非空
-assert.ok(BANKS.english.length > 50 && BANKS.chinese.poems.length > 10);
+// 按册别出题（英语 / 语文）
+const eq = engine.gen('english', 3, undefined, 'down');
+assert.ok(eq.text, 'english grade3 down 应能出题');
+const cq = engine.gen('chinese', 4, undefined, 'up');
+assert.ok(cq.text, 'chinese grade4 up 应能出题');
+// 四上出题应能命中四上古诗（多试几次覆盖 poemNext）
+let hitPoem = false;
+for (let i = 0; i < 40 && !hitPoem; i++) hitPoem = engine.gen('chinese', 4, '古诗背诵').sub === '古诗补句';
+assert.ok(hitPoem, 'chinese grade4 应能出古诗题');
+
+// 自定义题库导入（含册别字段）
+const added = engine.importBank('math', [{ q: '1+1=?', a: '2', volume: 'up' }]);
+assert.equal(added, 1);
+const addedEn = engine.importBank('english', [{ en: 'dragon', zh: '龙', grade: 3, volume: 'up' }]);
+assert.equal(addedEn, 1);
+
+// 内置题库结构：学科→版本→年级→册别
+assert.equal(BANKS.english.edition, '外研版');
+assert.equal(BANKS.math.edition, '北师大版');
+assert.equal(BANKS.chinese.edition.startsWith('人教版'), true, '语文应为人教版');
+const enCount = Object.values(BANKS.english.words).reduce((s, v) => s + v.up.length + v.down.length, 0);
+assert.ok(enCount > 50, '英语词汇应超过 50 个');
+const G4 = BANKS.chinese.grades[4];
+assert.ok(G4.up.poems.length >= 8 && G4.down.poems.length >= 4, '四上/四下古诗应按册归位');
+assert.ok(BANKS.math.catalog.length >= 40, '数学知识点目录应覆盖各年级上下册');
+for (const c of BANKS.math.catalog) {
+  assert.ok(c.volume === 'up' || c.volume === 'down', `目录项 ${c.kp} 册别应为 up/down`);
+}
 
 console.log('edu-bank self-check: all passed');

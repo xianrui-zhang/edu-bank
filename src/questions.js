@@ -28,6 +28,7 @@ class QuestionEngine {
   config = {
     subject: "pinyin",
     grade: 4,
+    volume: "",
     answerMode: "choice",
     battleSpeed: true
   };
@@ -120,28 +121,57 @@ class QuestionEngine {
     return this._choice(`" ${pr[0]} " \u4E24\u4E2A\u5B57\u6BCD\u5E76\u5217\u65F6\uFF0C\u58F0\u8C03\u5E94\u6807\u5728\u8C01\u4E0A\u9762\uFF1F`, "\u6807\u8C03\u89C4\u5219", pr[1], pr[0].split("").filter((x) => x !== pr[1]), BANKS.pinyin.koujue.biaodiao, "\u6807\u8C03\u89C4\u5219");
   }
   // ==================== 英语 ====================
-  _genEnglish(grade) {
-    let pool = BANKS.english.filter((w2) => w2.grade <= grade);
-    if (pool.length < 8) pool = BANKS.english.filter((w2) => w2.grade <= grade + 1);
-    const words = this.custom.englishWords.length ? this.custom.englishWords.concat(pool) : pool;
+  _genEnglish(grade, volume) {
+    const W = BANKS.english.words;
+    let pool = [];
+    for (let g2 = 1; g2 <= grade; g2++) {
+      const v = W[g2];
+      if (!v) continue;
+      for (const w2 of [...v.up, ...v.down]) pool.push({ ...w2, grade: g2 });
+    }
+    let poolVol = "";
+    if (volume && W[grade]) {
+      const vp = (W[grade][volume] || []).map((w2) => ({ ...w2, grade }));
+      if (vp.length >= 4) {
+        pool = vp;
+        poolVol = volume;
+      }
+    }
+    const custom = volume ? this.custom.englishWords.filter((w2) => !w2.volume || w2.volume === volume) : this.custom.englishWords;
+    const words = custom.length ? custom.concat(pool) : pool;
     if (this.config.answerMode === "input" && Math.random() < 0.6) {
       const w2 = this._rand(words);
-      return this._input(`\u8BF7\u62FC\u5199\uFF1A" ${w2.zh} " \u7684\u82F1\u8BED\u5355\u8BCD`, "\u770B\u4E2D\u6587\u62FC\u82F1\u8BED", w2.en, "", "\u82F1\u8BD1\u62FC\u5199");
+      return { ...this._input(`\u8BF7\u62FC\u5199\uFF1A" ${w2.zh} " \u7684\u82F1\u8BED\u5355\u8BCD`, "\u770B\u4E2D\u6587\u62FC\u82F1\u8BED", w2.en, "", "\u82F1\u8BD1\u62FC\u5199"), volume: poolVol };
     }
     const t = Math.random() < 0.5 ? "e2z" : "z2e";
     const w = this._rand(words);
     const others = words.filter((x) => x.zh !== w.zh && x.en !== w.en);
     const ds = this._shuffle(others).slice(0, 3);
     if (t === "e2z") {
-      return this._choice(`" ${w.en} " \u7684\u4E2D\u6587\u610F\u601D\u662F\uFF1F`, "\u770B\u82F1\u6587\u9009\u4E2D\u6587", w.zh, ds.map((x) => x.zh), "", "\u82F1\u8BD1\u4E2D");
+      return { ...this._choice(`" ${w.en} " \u7684\u4E2D\u6587\u610F\u601D\u662F\uFF1F`, "\u770B\u82F1\u6587\u9009\u4E2D\u6587", w.zh, ds.map((x) => x.zh), "", "\u82F1\u8BD1\u4E2D"), volume: poolVol };
     }
-    return this._choice(`" ${w.zh} " \u7684\u82F1\u8BED\u662F\uFF1F`, "\u770B\u4E2D\u6587\u9009\u82F1\u8BED", w.en, ds.map((x) => x.en), "", "\u4E2D\u8BD1\u82F1");
+    return { ...this._choice(`" ${w.zh} " \u7684\u82F1\u8BED\u662F\uFF1F`, "\u770B\u4E2D\u6587\u9009\u82F1\u8BED", w.en, ds.map((x) => x.en), "", "\u4E2D\u8BD1\u82F1"), volume: poolVol };
   }
   // ==================== 数学 ====================
-  _genMath(grade) {
-    if (this.custom.mathQuestions.length && Math.random() < 0.5) {
-      const q = this._rand(this.custom.mathQuestions);
-      return { text: q.q, sub: "\u81EA\u5B9A\u4E49\u9898\u5E93", options: null, answer: String(q.a), tip: "", kp: q.kp || "\u81EA\u5B9A\u4E49", input: true };
+  _genMath(grade, volume) {
+    if (!volume) return this._genMathCore(grade, "");
+    let q = this._genMathCore(grade, volume);
+    for (let i = 0; i < 40 && this._mathVolumeOf(q.kp, grade) !== volume; i++) q = this._genMathCore(grade, volume);
+    return q;
+  }
+  _mathVolumeOf(kp, grade) {
+    const cat = BANKS.math.catalog || [];
+    for (const c of cat) {
+      if (c.grade !== grade) continue;
+      if (kp === c.kp || kp.startsWith(c.kp)) return c.volume;
+    }
+    return null;
+  }
+  _genMathCore(grade, volume) {
+    const custom = volume ? this.custom.mathQuestions.filter((q) => !q.volume || q.volume === volume) : this.custom.mathQuestions;
+    if (custom.length && Math.random() < 0.5) {
+      const q = this._rand(custom);
+      return { text: q.q, sub: "\u81EA\u5B9A\u4E49\u9898\u5E93", options: null, answer: String(q.a), tip: "", kp: q.kp || "\u81EA\u5B9A\u4E49", input: true, volume: q.volume || "" };
     }
     const g = grade;
     if (g === 1) {
@@ -170,6 +200,11 @@ class QuestionEngine {
       return this._input(`${a} \xD7 ${b} + ${c} = ?`, "\u4E24\u6B65\u6DF7\u5408\u8FD0\u7B97", a * b + c, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
     }
     if (g === 4) {
+      if (volume === "down") {
+        const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
+        const A = parseFloat(a), B = parseFloat(b);
+        return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "\u5C0F\u6570\u52A0\u6CD5", +(A + B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5") : this._input(`${Math.max(A, B)} \u2212 ${Math.min(A, B)} = ?`, "\u5C0F\u6570\u51CF\u6CD5", +Math.abs(A - B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
+      }
       const t2 = Math.random();
       if (t2 < 0.06) {
         const a = this._ri(2, 15), b = this._ri(2, 15), c = this._ri(2, 6);
@@ -436,11 +471,25 @@ class QuestionEngine {
     const a = this._ri(12, 60), b = this._ri(5, 40);
     return this._input(`\u7B2C\u4E00\u5C0F\u7EC4\u6458\u4E86 ${a} \u4E2A\u6843\u5B50\uFF0C\u7B2C\u4E8C\u5C0F\u7EC4\u6BD4\u7B2C\u4E00\u5C0F\u7EC4\u591A\u6458 ${b} \u4E2A\uFF0C\u4E24\u4E2A\u5C0F\u7EC4\u4E00\u5171\u6458\u4E86\u591A\u5C11\u4E2A\uFF1F`, "\u603B\u91CF\u4E0E\u5206\u91CF", a + (a + b), "", "\u6570\u91CF\u5173\u7CFB\xB7\u603B\u91CF\u4E0E\u5206\u91CF");
   }
-  // ==================== 四年级语文（统编版四上 / 四下，A 类四选一） ====================
-  _genChinese(_grade) {
-    const C = BANKS.chinese;
-    if (this.custom.chineseQuestions.length && Math.random() < 0.4) {
-      const q = this._rand(this.custom.chineseQuestions);
+  // ==================== 语文（人教版统编，按 年级→册别 取题池） ====================
+  _genChinese(grade, volume) {
+    const grades = BANKS.chinese.grades;
+    const G = grades[grade] || grades[4];
+    const vol = volume && G[volume] ? volume : "";
+    const catPool = (cat) => {
+      const parts = [];
+      if (vol) {
+        if (G[vol] && G[vol][cat]) parts.push(G[vol][cat]);
+      } else {
+        if (G.up && G.up[cat]) parts.push(G.up[cat]);
+        if (G.down && G.down[cat]) parts.push(G.down[cat]);
+      }
+      if (G.common && G.common[cat]) parts.push(G.common[cat]);
+      return parts.flat();
+    };
+    const customPool = vol ? this.custom.chineseQuestions.filter((q2) => !q2.volume || q2.volume === vol) : this.custom.chineseQuestions;
+    if (customPool.length && Math.random() < 0.4) {
+      const q = this._rand(customPool);
       const ans = String(q.a);
       if (q.options && q.options.length >= 2) {
         const ds = this._shuffle(q.options.map(String).filter((x) => x !== ans)).slice(0, 3);
@@ -469,25 +518,14 @@ class QuestionEngine {
       }
       return this._choice(it.q, sub, ans, ds.slice(0, 3), it.tip || "", kp || it.kp || sub);
     };
-    const t = this._rand([
-      "poemNext",
-      "poemAuthor",
-      "polyphone",
-      "confuse",
-      "synonym",
-      "antonym",
-      "idiom",
-      "rhetoric",
-      "conjunction",
-      "sentenceFix",
-      "meaning",
-      "collocation",
-      "accumulation",
-      "literature",
-      "pinyinWords",
-      "sentenceRewrite",
-      "reading"
-    ]);
+    const C = {};
+    for (const cat of ["poems", "polyphones", "confuse", "synonyms", "antonyms", "idioms", "rhetoric", "conjunctions", "sentenceFix", "meanings", "collocations", "accumulation", "literature", "pinyinWords", "sentenceRewrite", "reading"]) {
+      const p = catPool(cat);
+      if (p.length) C[cat] = p;
+    }
+    const pairs = [["poemNext", "poems"], ["poemAuthor", "poems"], ["polyphone", "polyphones"], ["confuse", "confuse"], ["synonym", "synonyms"], ["antonym", "antonyms"], ["idiom", "idioms"], ["rhetoric", "rhetoric"], ["conjunction", "conjunctions"], ["sentenceFix", "sentenceFix"], ["meaning", "meanings"], ["collocation", "collocations"], ["accumulation", "accumulation"], ["literature", "literature"], ["pinyinWords", "pinyinWords"], ["sentenceRewrite", "sentenceRewrite"], ["reading", "reading"]];
+    const opts = pairs.filter(([n, cat]) => C[cat]).map(([n]) => n);
+    const t = this._rand(opts);
     if (t === "poemNext") {
       const all = [];
       C.poems.forEach((p) => p.couplets.forEach((pair) => all.push({ up: pair[0], down: pair[1] })));
@@ -543,10 +581,11 @@ class QuestionEngine {
     return this._choice(item.q, "\u9605\u8BFB\u7406\u89E3", item.a, item.ds, "", "\u9605\u8BFB\u7406\u89E3", `\u300A${art.title}\u300B
 ${art.passage}`);
   }
-  gen(subject, grade, kp) {
+  gen(subject, grade, kp, volume) {
     const s = subject || this.config.subject;
     const g = grade || this.config.grade;
-    const make = () => s === "pinyin" ? this._genPinyin(g) : s === "english" ? this._genEnglish(g) : s === "chinese" ? this._genChinese(g) : this._genMath(g);
+    const v = volume || this.config.volume || "";
+    const make = () => s === "pinyin" ? this._genPinyin(g) : s === "english" ? this._genEnglish(g, v) : s === "chinese" ? this._genChinese(g, v) : this._genMath(g, v);
     if (!kp) return make();
     for (let i = 0; i < 60; i++) {
       const q = make();
@@ -567,29 +606,35 @@ ${art.passage}`);
       }
     } else if (/[\u4e00-\u9fa5]/.test(ans)) {
       const pool = [];
-      for (const list of Object.values(BANKS.chinese)) {
-        if (!Array.isArray(list)) continue;
-        for (const item of list) {
-          if (typeof item.a === "string") pool.push(item.a);
-          else if (Array.isArray(item.couplets)) for (const pair of item.couplets) pool.push(...pair);
+      for (const G of Object.values(BANKS.chinese.grades)) {
+        for (const sec of [G.up, G.down, G.common]) {
+          if (!sec) continue;
+          for (const list of Object.values(sec)) {
+            if (!Array.isArray(list)) continue;
+            for (const item of list) {
+              if (typeof item.a === "string") pool.push(item.a);
+              else if (Array.isArray(item.couplets)) for (const pair of item.couplets) pool.push(...pair);
+            }
+          }
         }
       }
       ds = this._shuffle(pool.filter((x) => x !== ans)).slice(0, 3);
     } else {
-      const pool = BANKS.english.map((w) => w.en).filter((e) => e !== ans.toLowerCase());
+      const pool = Object.values(BANKS.english.words).flatMap((v) => [...v.up, ...v.down]).map((w) => w.en).filter((e) => e !== ans.toLowerCase());
       ds = this._shuffle(pool).slice(0, 3);
     }
     return { ...q, input: false, options: this._shuffle([ans, ...ds]) };
   }
-  genPair(subject, grade) {
+  genPair(subject, grade, volume) {
     const s = subject || this.config.subject;
     const g = grade || this.config.grade;
+    const v = volume || this.config.volume || "";
     const pick = () => {
       for (let i = 0; i < 30; i++) {
-        const q = this.toChoice(this.gen(s, g));
+        const q = this.toChoice(this.gen(s, g, void 0, v));
         if (!q.passage) return q;
       }
-      return this.toChoice(this.gen(s, g));
+      return this.toChoice(this.gen(s, g, void 0, v));
     };
     return [pick(), pick()];
   }
@@ -639,7 +684,7 @@ ${art.passage}`);
       if (!Array.isArray(data)) throw new Error("\u82F1\u8BED\u9898\u5E93\u5E94\u4E3A\u6570\u7EC4\uFF0C\u5143\u7D20\u683C\u5F0F {en:\u82F1\u6587, zh:\u4E2D\u6587, grade:\u5E74\u7EA7}");
       data.forEach((it) => {
         if (it && it.en && it.zh) {
-          this.custom.englishWords.push({ en: String(it.en).trim().toLowerCase(), zh: String(it.zh), grade: Number(it.grade) || 3 });
+          this.custom.englishWords.push({ en: String(it.en).trim().toLowerCase(), zh: String(it.zh), grade: Number(it.grade) || 3, volume: it.volume === "up" || it.volume === "down" ? it.volume : void 0 });
           added++;
         }
       });
@@ -647,7 +692,7 @@ ${art.passage}`);
       if (!Array.isArray(data)) throw new Error("\u6570\u5B66\u9898\u5E93\u5E94\u4E3A\u6570\u7EC4\uFF0C\u5143\u7D20\u683C\u5F0F {q:\u9898\u76EE, a:\u7B54\u6848, kp:\u77E5\u8BC6\u70B9}");
       data.forEach((it) => {
         if (it && it.q && it.a !== void 0) {
-          this.custom.mathQuestions.push({ q: String(it.q), a: String(it.a), kp: it.kp || "\u81EA\u5B9A\u4E49" });
+          this.custom.mathQuestions.push({ q: String(it.q), a: String(it.a), kp: it.kp || "\u81EA\u5B9A\u4E49", volume: it.volume === "up" || it.volume === "down" ? it.volume : void 0 });
           added++;
         }
       });
@@ -660,7 +705,8 @@ ${art.passage}`);
             a: String(it.a),
             kp: it.kp || "\u81EA\u5B9A\u4E49",
             options: Array.isArray(it.options) ? it.options.map(String) : void 0,
-            passage: it.passage ? String(it.passage) : void 0
+            passage: it.passage ? String(it.passage) : void 0,
+            volume: it.volume === "up" || it.volume === "down" ? it.volume : void 0
           });
           added++;
         }
