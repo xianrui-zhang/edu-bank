@@ -91,6 +91,15 @@ assert.equal(addedEn, 1);
     assert.ok(g5Seen.up.has(kp), `五年级上册应覆盖「${kp}」`);
   for (const kp of ['分数加减法', '分数乘法', '分数除法', '长方体', '用方程解决问题', '确定位置'])
     assert.ok(g5Seen.down.has(kp), `五年级下册应覆盖「${kp}」`);
+  // 五年级语文：上/下册古诗都能出，通用题型可用
+  assert.ok(BANKS.chinese.grades[5].up.poems.length >= 10 && BANKS.chinese.grades[5].down.poems.length >= 6, '五年级古诗应按册归位');
+  const g5Cats = new Set();
+  for (let i = 0; i < 100; i++) g5Cats.add(engine.gen('chinese', 5).sub);
+  for (const sub of ['古诗补句', '成语补充', '近义词', '反义词', '文学常识', '字词释义'])
+    assert.ok(g5Cats.has(sub), `五年级语文应能出「${sub}」题型，实际出过：${[...g5Cats].join(',')}`);
+  // 五年级英语词汇量
+  const en5 = BANKS.english.words[5];
+  assert.ok(en5.up.length >= 15 && en5.down.length >= 15, '五年级英语上下册词汇各应不少于 15 个');
 }
 
 // 内置题库结构：学科→版本→年级→册别
