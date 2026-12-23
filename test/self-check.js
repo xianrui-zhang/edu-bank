@@ -23,12 +23,18 @@ assert.equal(kpq.kp, '四则混合运算');
 
 // 按册别出题（数学：北师大版，kp 需落在对应册的知识点目录里）
 for (const volume of ['up', 'down']) {
-  for (let i = 0; i < 20; i++) {
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) {
     const mq = engine.gen('math', 4, undefined, volume);
     assert.ok(mq.text, `math grade4 ${volume} 应能出题`);
     const vol = engine._mathVolumeOf(mq.kp, 4);
     assert.equal(vol, volume, `math ${volume} 出题 kp「${mq.kp}」应归属该册`);
+    seen.add(mq.kp.split('·')[0]);
   }
+  const expect = volume === 'down'
+    ? ['小数加减法', '小数乘法', '三角形与四边形', '认识方程']
+    : ['大数', '线与角', '整数乘法', '运算律', '数量关系'];
+  for (const kp of expect) assert.ok(seen.has(kp), `math grade4 ${volume} 应覆盖知识点「${kp}」，实际出过：${[...seen].join(',')}`);
 }
 
 // 按册别出题（英语 / 语文）

@@ -200,10 +200,16 @@ class QuestionEngine {
       return this._input(`${a} \xD7 ${b} + ${c} = ?`, "\u4E24\u6B65\u6DF7\u5408\u8FD0\u7B97", a * b + c, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
     }
     if (g === 4) {
-      if (volume === "down") {
-        const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
-        const A = parseFloat(a), B = parseFloat(b);
-        return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "\u5C0F\u6570\u52A0\u6CD5", +(A + B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5") : this._input(`${Math.max(A, B)} \u2212 ${Math.min(A, B)} = ?`, "\u5C0F\u6570\u51CF\u6CD5", +Math.abs(A - B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
+      if (volume === "down" || Math.random() < 0.25) {
+        const t4 = this._rand(["decAdd", "decMul", "triQuad", "equation"]);
+        if (t4 === "decAdd") {
+          const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
+          const A = parseFloat(a), B = parseFloat(b);
+          return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "\u5C0F\u6570\u52A0\u6CD5", +(A + B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5") : this._input(`${Math.max(A, B)} \u2212 ${Math.min(A, B)} = ?`, "\u5C0F\u6570\u51CF\u6CD5", +Math.abs(A - B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
+        }
+        if (t4 === "decMul") return this._genDecimalMul();
+        if (t4 === "triQuad") return this._genTriangleQuad();
+        return this._genEquation();
       }
       const t2 = Math.random();
       if (t2 < 0.06) {
@@ -470,6 +476,84 @@ class QuestionEngine {
     }
     const a = this._ri(12, 60), b = this._ri(5, 40);
     return this._input(`\u7B2C\u4E00\u5C0F\u7EC4\u6458\u4E86 ${a} \u4E2A\u6843\u5B50\uFF0C\u7B2C\u4E8C\u5C0F\u7EC4\u6BD4\u7B2C\u4E00\u5C0F\u7EC4\u591A\u6458 ${b} \u4E2A\uFF0C\u4E24\u4E2A\u5C0F\u7EC4\u4E00\u5171\u6458\u4E86\u591A\u5C11\u4E2A\uFF1F`, "\u603B\u91CF\u4E0E\u5206\u91CF", a + (a + b), "", "\u6570\u91CF\u5173\u7CFB\xB7\u603B\u91CF\u4E0E\u5206\u91CF");
+  }
+  // ---------- 北师大版四年级下册 ----------
+  _genDecimalMul() {
+    const t = this._rand(["int", "dec", "law"]);
+    if (t === "int") {
+      const a = (this._ri(11, 99) / 10).toFixed(1), b = this._ri(2, 9);
+      return this._input(`${a} × ${b} = ?`, "小数乘整数", +(parseFloat(a) * b).toFixed(1), "", "小数乘法·小数乘整数");
+    }
+    if (t === "dec") {
+      const a = this._ri(2, 9) / 10, b = this._ri(2, 9) / 10;
+      return this._input(`${a} × ${b} = ?`, "小数乘小数", +(a * b).toFixed(2), "", "小数乘法·小数乘小数");
+    }
+    const A = this._ri(11, 29), B = this._ri(2, 5), k = this._rand([10, 100]);
+    const newA = k === 10 ? A : A * 10;
+    return this._input(`已知 ${+(A / 10).toFixed(1)} × ${B} = ${+(A / 10 * B).toFixed(1)}，那么 ${newA} × ${B} = ?`, "积的变化规律", A * B * (k === 10 ? 1 : 10), "", "小数乘法·积的变化规律");
+  }
+  _genTriangleQuad() {
+    const t = this._rand(["angleSum", "classify", "quad", "sides"]);
+    if (t === "angleSum") {
+      const a = this._ri(30, 80), b = this._ri(30, 170 - a);
+      return this._input(`三角形中已知两个角分别是 ${a}° 和 ${b}°，第三个角是多少度？`, "三角形内角和", 180 - a - b, "三角形三个内角的和是 180°。", "三角形与四边形·内角和");
+    }
+    if (t === "classify") {
+      const items = [
+        { q: "三个角都是锐角的三角形是（　）三角形。", a: "锐角", d: ["直角", "钝角", "等边"] },
+        { q: "有一个角是直角的三角形是（　）三角形。", a: "直角", d: ["锐角", "钝角", "等边"] },
+        { q: "有一个角是钝角的三角形是（　）三角形。", a: "钝角", d: ["锐角", "直角", "等边"] },
+        { q: "三条边都相等的三角形也叫正三角形，它是（　）三角形。", a: "等边", d: ["等腰", "直角", "锐角"] }
+      ];
+      const it = this._rand(items);
+      return this._choice(it.q, "三角形的分类", it.a, it.d, "", "三角形与四边形·分类");
+    }
+    if (t === "quad") {
+      const items = [
+        { q: "四条边都相等、四个角都是直角的四边形是（　）。", a: "正方形", d: ["长方形", "平行四边形", "梯形"] },
+        { q: "对边相等、四个角都是直角的四边形是（　）。", a: "长方形", d: ["正方形", "平行四边形", "梯形"] },
+        { q: "两组对边分别平行的四边形是（　）。", a: "平行四边形", d: ["长方形", "正方形", "梯形"] },
+        { q: "只有一组对边平行的四边形是（　）。", a: "梯形", d: ["平行四边形", "长方形", "正方形"] }
+      ];
+      const it = this._rand(items);
+      return this._choice(it.q, "四边形的分类", it.a, it.d, "", "三角形与四边形·分类");
+    }
+    const a = this._ri(2, 6), b = this._ri(a, a + 4);
+    const ok = this._rand([true, true, false]);
+    const c = ok ? this._ri(Math.abs(a - b) + 1, a + b - 1) : a + b + this._ri(1, 3);
+    const ans = ok ? "能" : "不能";
+    return this._choice(`三根小棒长度分别是 ${a} 厘米、${b} 厘米、${c} 厘米，能围成三角形吗？`, "三角形三边关系", ans, ["能", "不能"].filter((x) => x !== ans), "三角形任意两边之和大于第三边。", "三角形与四边形·三边关系");
+  }
+  _genEquation() {
+    const t = this._rand(["solve", "value", "expr", "judge"]);
+    if (t === "solve") {
+      const kind = this._rand(["add", "sub", "mul"]);
+      if (kind === "add") {
+        const x = this._ri(5, 40), a = this._ri(5, 40);
+        return this._input(`解方程：x + ${a} = ${x + a}，x = ?`, "解简单方程", x, "方程两边同时减去同一个数。", "认识方程·解方程");
+      }
+      if (kind === "sub") {
+        const x = this._ri(20, 60), a = this._ri(5, 19);
+        return this._input(`解方程：x − ${a} = ${x - a}，x = ?`, "解简单方程", x, "", "认识方程·解方程");
+      }
+      const x = this._ri(3, 12), a = this._ri(2, 9);
+      return this._input(`解方程：${a} × x = ${a * x}，x = ?`, "解简单方程", x, "方程两边同时除以同一个数。", "认识方程·解方程");
+    }
+    if (t === "value") {
+      const a = this._ri(2, 9), b = this._ri(2, 20);
+      return this._input(`已知 a = ${a}，求 3a + ${b} 的值。`, "用字母表示数", 3 * a + b, "3a 表示 3 × a。", "认识方程·用字母表示数");
+    }
+    if (t === "expr") {
+      const items = [
+        { q: "每支钢笔 x 元，买 5 支一共需要多少元？", a: "5x", d: ["x5", "5+x", "5−x"] },
+        { q: "小明今年 a 岁，比小红大 3 岁，小红今年多少岁？", a: "a − 3", d: ["a + 3", "3a", "a ÷ 3"] },
+        { q: "一辆汽车每小时行驶 v 千米，行驶 4 小时一共行驶多少千米？", a: "4v", d: ["v4", "4+v", "4−v"] }
+      ];
+      const it = this._rand(items);
+      return this._choice(it.q, "用字母表示数量关系", it.a, it.d, "", "认识方程·用字母表示数");
+    }
+    const A = this._ri(4, 20), X = this._ri(3, 15);
+    return this._choice("下面哪一个式子是方程？", "方程的意义", `x + ${A} = ${X + A}`, [`x + ${A}`, `${X} + ${A} = ${X + A}`, `x + ${A} > ${X + A}`], "含有未知数的等式叫方程。", "认识方程·方程的意义");
   }
   // ==================== 语文（人教版统编，按 年级→册别 取题池） ====================
   _genChinese(grade, volume) {
