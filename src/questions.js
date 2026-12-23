@@ -249,20 +249,96 @@ class QuestionEngine {
       return this._choice(it.q, "认识图形", it.a, it.d, "", "认识图形·立体图形");
     }
     if (g === 2) {
-      if (Math.random() < 0.5) {
-        const a2 = this._ri(11, 89), b2 = this._ri(11, 99 - a2);
-        return Math.random() < 0.5 ? this._input(`${a2} + ${b2} = ?`, "100\u4EE5\u5185\u52A0\u6CD5", a2 + b2, "", "100\u4EE5\u5185\u52A0\u51CF\u6CD5") : this._input(`${a2 + b2} - ${b2} = ?`, "100\u4EE5\u5185\u51CF\u6CD5", a2, "", "100\u4EE5\u5185\u52A0\u51CF\u6CD5");
+      const types = volume === "up"
+        ? ["add100", "sub100", "multiply"]
+        : volume === "down"
+          ? ["divide", "big", "addBig", "angles"]
+          : ["add100", "sub100", "multiply", "divide", "big", "addBig", "angles"];
+      const type = this._rand(types);
+      if (type === "add100" || type === "sub100") {
+        const a = this._ri(11, 89), b = this._ri(10, 99 - a);
+        return type === "add100"
+          ? this._input(`${a} + ${b} = ?`, "100\u4EE5\u5185\u52A0\u6CD5", a + b, "", "100\u4EE5\u5185\u52A0\u6CD5")
+          : this._input(`${a + b} - ${b} = ?`, "100\u4EE5\u5185\u51CF\u6CD5", a, "", "100\u4EE5\u5185\u51CF\u6CD5");
       }
-      const a = this._ri(2, 9), b = this._ri(2, 9);
-      return this._input(`${a} \xD7 ${b} = ?`, "\u8868\u5185\u4E58\u6CD5", a * b, BANKS.math.koujue.chengfa, "\u8868\u5185\u4E58\u6CD5");
+      if (type === "multiply") {
+        const a = this._ri(2, 9), b = this._ri(2, 9);
+        return this._input(`${a} \xD7 ${b} = ?`, "\u8868\u5185\u4E58\u6CD5", a * b, BANKS.math.koujue.chengfa, "\u8868\u5185\u4E58\u6CD5");
+      }
+      if (type === "divide") {
+        const groups = this._ri(2, 9), each = this._ri(2, 9);
+        return this._input(`${groups * each} \xF7 ${groups} = ?`, "\u8868\u5185\u9664\u6CD5", each, "\u7528\u4E58\u6CD5\u53E3\u8BC0\u60F3\u9664\u6CD5\u3002", "\u8868\u5185\u9664\u6CD5");
+      }
+      if (type === "big") {
+        const thousands = this._ri(1, 9), hundreds = this._ri(0, 9), tens = this._ri(0, 9), ones = this._ri(0, 9);
+        const number = thousands * 1000 + hundreds * 100 + tens * 10 + ones;
+        return this._input(`${thousands} \u4E2A\u5343\u3001${hundreds} \u4E2A\u767E\u3001${tens} \u4E2A\u5341\u548C ${ones} \u4E2A\u4E00\u7EC4\u6210\u7684\u6570\u662F\u591A\u5C11\uFF1F`, "\u8BA4\u8BC6\u4E07\u4EE5\u5185\u7684\u6570", number, "\u6309\u5343\u3001\u767E\u3001\u5341\u3001\u4E2A\u4F4D\u7EC4\u6210\u6570\u5B57\u3002", "\u751F\u6D3B\u4E2D\u7684\u5927\u6570");
+      }
+      if (type === "addBig") {
+        const a = this._ri(1000, 8999), b = this._ri(1, 9999 - a);
+        return Math.random() < 0.5
+          ? this._input(`${a} + ${b} = ?`, "\u4E07\u4EE5\u5185\u52A0\u6CD5", a + b, "", "\u4E07\u4EE5\u5185\u52A0\u51CF\u6CD5")
+          : this._input(`${a + b} - ${b} = ?`, "\u4E07\u4EE5\u5185\u51CF\u6CD5", a, "", "\u4E07\u4EE5\u5185\u52A0\u51CF\u6CD5");
+      }
+      const smaller = Math.random() < 0.5;
+      return this._choice(
+        smaller ? "\u4E00\u4E2A\u89D2\u6BD4\u76F4\u89D2\u5C0F\uFF0C\u5B83\u662F\u4EC0\u4E48\u89D2\uFF1F" : "\u4E00\u4E2A\u89D2\u6BD4\u76F4\u89D2\u5927\uFF0C\u5B83\u662F\u4EC0\u4E48\u89D2\uFF1F",
+        "\u8BA4\u8BC6\u89D2",
+        smaller ? "\u9510\u89D2" : "\u949D\u89D2",
+        ["\u76F4\u89D2", "\u9510\u89D2", "\u949D\u89D2"].filter((x) => x !== (smaller ? "\u9510\u89D2" : "\u949D\u89D2")),
+        "\u76F4\u89D2\u6709\u4E00\u4E2A\u76F4\u89D2\u5F62\u7684\u89D2\u3002",
+        "\u8BA4\u8BC6\u89D2"
+      );
     }
     if (g === 3) {
-      if (Math.random() < 0.5) {
-        const a2 = this._ri(2, 9), b2 = this._ri(2, 9);
-        return this._input(`${a2 * b2} \xF7 ${a2} = ?`, "\u8868\u5185\u9664\u6CD5", b2, BANKS.math.koujue.chufa, "\u8868\u5185\u9664\u6CD5");
+      const types = volume === "up"
+        ? ["twoStep", "fourOp", "addSub", "perimeter", "decimal"]
+        : volume === "down"
+          ? ["multiply2", "weight", "area", "fraction"]
+          : ["twoStep", "fourOp", "addSub", "perimeter", "decimal", "multiply2", "weight", "area", "fraction"];
+      const type = this._rand(types);
+      if (type === "twoStep" || type === "fourOp") {
+        const subtract = type === "fourOp" && Math.random() < 0.5;
+        const a = this._ri(2, 9), b = this._ri(2, 9), c = this._ri(2, subtract ? a * b : 30);
+        return this._input(`${a} \xD7 ${b} ${subtract ? "−" : "+"} ${c} = ?`, type === "twoStep" ? "\u4E24\u6B65\u6DF7\u5408\u8FD0\u7B97" : "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97", subtract ? a * b - c : a * b + c, BANKS.math.koujue.yunsuan, type === "twoStep" ? "\u4E24\u6B65\u6DF7\u5408\u8FD0\u7B97" : "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
       }
-      const a = this._ri(2, 9), b = this._ri(2, 9), c = this._ri(2, 20);
-      return this._input(`${a} \xD7 ${b} + ${c} = ?`, "\u4E24\u6B65\u6DF7\u5408\u8FD0\u7B97", a * b + c, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
+      if (type === "addSub") {
+        const a = this._ri(1000, 7999), b = this._ri(1, 9999 - a);
+        return Math.random() < 0.5
+          ? this._input(`${a} + ${b} = ?`, "\u4E07\u4EE5\u5185\u52A0\u51CF\u6CD5", a + b, "", "\u4E07\u4EE5\u5185\u7684\u52A0\u51CF\u6CD5")
+          : this._input(`${a + b} − ${b} = ?`, "\u4E07\u4EE5\u5185\u52A0\u51CF\u6CD5", a, "", "\u4E07\u4EE5\u5185\u7684\u52A0\u51CF\u6CD5");
+      }
+      if (type === "perimeter") {
+        const length = this._ri(5, 30), width = this._ri(2, length - 1);
+        return this._input(`\u957F ${length} \u7C73\u3001\u5BBD ${width} \u7C73\u7684\u957F\u65B9\u5F62\uFF0C\u5468\u957F\u662F\u591A\u5C11\u7C73\uFF1F`, "\u957F\u65B9\u5F62\u5468\u957F", 2 * (length + width), "\u957F\u65B9\u5F62\u5468\u957F = (\u957F + \u5BBD) \xD7 2\u3002", "\u5468\u957F");
+      }
+      if (type === "decimal") {
+        const a = this._ri(11, 99) / 10, b = this._ri(11, 99) / 10;
+        return this._input(`${a.toFixed(1)} + ${b.toFixed(1)} = ?`, "\u8BA4\u8BC6\u5C0F\u6570", +(a + b).toFixed(1), "\u5C0F\u6570\u52A0\u6CD5\u8981\u5C0F\u6570\u70B9\u5BF9\u9F50\u3002", "\u8BA4\u8BC6\u5C0F\u6570");
+      }
+      if (type === "multiply2") {
+        const a = this._ri(11, 99), b = this._ri(11, 99);
+        return this._input(`${a} \xD7 ${b} = ?`, "\u4E24\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570", a * b, "", "\u4E24\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570");
+      }
+      if (type === "weight") {
+        const kind = this._rand(["g", "kg", "t"]);
+        if (kind === "g") {
+          const kg = this._ri(2, 9);
+          return this._input(`${kg} \u5343\u514B = ? \u514B`, "\u5343\u514B\u4E0E\u514B\u6362\u7B97", kg * 1000, "1 \u5343\u514B = 1000 \u514B\u3002", "\u5343\u514B\u514B\u5428");
+        }
+        if (kind === "kg") {
+          const grams = this._ri(2, 9) * 100;
+          return this._input(`${grams} \u514B = ? \u5343\u514B`, "\u514B\u4E0E\u5343\u514B\u6362\u7B97", grams / 1000, "1000 \u514B = 1 \u5343\u514B\u3002", "\u5343\u514B\u514B\u5428");
+        }
+        const tons = this._ri(2, 9);
+        return this._input(`${tons} \u5428 = ? \u5343\u514B`, "\u5428\u4E0E\u5343\u514B\u6362\u7B97", tons * 1000, "1 \u5428 = 1000 \u5343\u514B\u3002", "\u5343\u514B\u514B\u5428");
+      }
+      if (type === "area") {
+        const length = this._ri(4, 20), width = this._ri(3, 15);
+        return this._input(`\u957F ${length} \u7C73\u3001\u5BBD ${width} \u7C73\u7684\u957F\u65B9\u5F62\uFF0C\u9762\u79EF\u662F\u591A\u5C11\u5E73\u65B9\u7C73\uFF1F`, "\u957F\u65B9\u5F62\u9762\u79EF", length * width, "\u957F\u65B9\u5F62\u9762\u79EF = \u957F \xD7 \u5BBD\u3002", "\u9762\u79EF");
+      }
+      const denominator = this._ri(4, 10), numerator = this._ri(1, denominator - 1);
+      return this._input(`\u4E00\u4E2A\u86CB\u7CD5\u5E73\u5747\u5206\u6210 ${denominator} \u4EFD\uFF0C\u53D6\u5176\u4E2D ${numerator} \u4EFD\uFF0C\u7528\u5206\u6570\u8868\u793A\u662F\u591A\u5C11\uFF1F`, "\u5206\u6570\u7684\u521D\u6B65\u8BA4\u8BC6", `${numerator}/${denominator}`, "\u5206\u6BCD\u8868\u793A\u5E73\u5747\u5206\u7684\u4EFD\u6570\uFF0C\u5206\u5B50\u8868\u793A\u53D6\u51FA\u7684\u4EFD\u6570\u3002", "\u5206\u6570\u521D\u6B65\u8BA4\u8BC6");
     }
     if (g === 4) {
       if (volume === "down" || Math.random() < 0.25) {
@@ -310,6 +386,65 @@ class QuestionEngine {
       if (t5 === "area5") return this._genArea5();
       if (t5 === "fracMean") return this._genFracMean();
       return this._genPossibility();
+    }
+    if (g === 6) {
+      const types = volume === "up"
+        ? ["circle", "fracMix", "percent", "ratio", "data"]
+        : volume === "down"
+          ? ["cylinder", "proportion", "directInverse"]
+          : ["circle", "fracMix", "percent", "ratio", "data", "cylinder", "proportion", "directInverse"];
+      const type = this._rand(types);
+      if (type === "circle") {
+        const radius = this._ri(2, 10), isArea = Math.random() < 0.5;
+        return isArea
+          ? this._input(`\u5706\u7684\u534A\u5F84\u662F ${radius} \u5398\u7C73\uFF0C\u9762\u79EF\u7EA6\u662F\u591A\u5C11\u5E73\u65B9\u5398\u7C73\uFF1F\uFF08\u03C0 \u53D6 3.14\uFF09`, "\u5706\u7684\u9762\u79EF", +(3.14 * radius * radius).toFixed(2), "\u5706\u9762\u79EF = \u03C0r\xB2\u3002", "\u5706")
+          : this._input(`\u5706\u7684\u534A\u5F84\u662F ${radius} \u5398\u7C73\uFF0C\u5468\u957F\u7EA6\u662F\u591A\u5C11\u5398\u7C73\uFF1F\uFF08\u03C0 \u53D6 3.14\uFF09`, "\u5706\u7684\u5468\u957F", +(2 * 3.14 * radius).toFixed(2), "\u5706\u5468\u957F = 2\u03C0r\u3002", "\u5706");
+      }
+      if (type === "fracMix") {
+        const items = [
+          { q: "1/2 + 1/3", a: "5/6" },
+          { q: "3/4 − 1/2", a: "1/4" },
+          { q: "2/3 × 3/5", a: "2/5" },
+          { q: "3/4 ÷ 1/2", a: "3/2" }
+        ];
+        const item = this._rand(items);
+        return this._input(`${item.q} = ?`, "\u5206\u6570\u6DF7\u5408\u8FD0\u7B97", item.a, "\u5148\u5224\u65AD\u8FD0\u7B97\u987A\u5E8F\uFF0C\u518D\u901A\u5206\u6216\u7EA6\u5206\u3002", "\u5206\u6570\u6DF7\u5408\u8FD0\u7B97");
+      }
+      if (type === "percent") {
+        const whole = this._ri(2, 20) * 100, percent = this._rand([10, 20, 25, 50, 75]);
+        return this._input(`${whole} \u7684 ${percent}% \u662F\u591A\u5C11\uFF1F`, "\u767E\u5206\u6570\u7684\u5E94\u7528", whole * percent / 100, "\u7528\u6570\u91CF \xD7 \u767E\u5206\u7387\u8BA1\u7B97\u3002", "\u767E\u5206\u6570");
+      }
+      if (type === "ratio") {
+        const divisor = this._ri(2, 6), a = this._ri(1, 5), b = this._ri(1, 5);
+        const greatestCommonDivisor = (dividend, remainder) => remainder ? greatestCommonDivisor(remainder, dividend % remainder) : dividend;
+        const common = greatestCommonDivisor(a, b);
+        return this._input(`\u6BD4 ${a * divisor}:${b * divisor} \u5316\u6210\u6700\u7B80\u6574\u7684\u6574\u6570\u6BD4\u3002`, "\u5316\u7B80\u6BD4", `${a / common}:${b / common}`, "\u6BD4\u7684\u524D\u9879\u548C\u540E\u9879\u540C\u65F6\u9664\u4EE5\u540C\u4E00\u4E2A\u6570\u3002", "\u6BD4\u7684\u8BA4\u8BC6");
+      }
+      if (type === "data") {
+        const average = this._ri(7, 9) * 10;
+        const values = this._shuffle([average - 10, average, average + 10, average, average]);
+        return this._input(`\u4E00\u7EC4\u6570\u636E\u662F ${values.join("\u3001")}\uFF0C\u5E73\u5747\u6570\u662F\u591A\u5C11\uFF1F`, "\u6C42\u5E73\u5747\u6570", average, "\u5E73\u5747\u6570 = \u603B\u6570 \xF7 \u6570\u636E\u4E2A\u6570\u3002", "\u6570\u636E\u5904\u7406");
+      }
+      if (type === "cylinder") {
+        const radius = this._ri(1, 5), height = this._ri(2, 10), cone = Math.random() < 0.5;
+        const volume = 3.14 * radius * radius * height / (cone ? 3 : 1);
+        const shape = cone ? "\u5706\u9525" : "\u5706\u67F1";
+        const formula = cone ? "\u5706\u9525\u4F53\u79EF = \u03C0r\xB2h \xF7 3" : "\u5706\u67F1\u4F53\u79EF = \u03C0r\xB2h";
+        return this._input(`\u4E00\u4E2A${shape}\u5E95\u9762\u534A\u5F84 ${radius} \u5398\u7C73\u3001\u9AD8 ${height} \u5398\u7C73\uFF0C\u4F53\u79EF\u662F\u591A\u5C11\u7ACB\u65B9\u5398\u7C73\uFF1F\uFF08\u03C0 \u53D6 3.14\uFF09`, "\u5706\u67F1\u4E0E\u5706\u9525\u4F53\u79EF", +volume.toFixed(2), `${formula}\u3002`, "\u5706\u67F1\u4E0E\u5706\u9525");
+      }
+      if (type === "proportion") {
+        const a = this._ri(2, 9), b = this._ri(2, 9), factor = this._ri(2, 8);
+        return this._input(`\u6BD4\u4F8B\u5F0F ${a}:${b} = ${a * factor}:x \u4E2D\uFF0Cx = ?`, "\u6C42\u6BD4\u4F8B\u4E2D\u7684\u672A\u77E5\u9879", b * factor, "\u4E24\u4E2A\u6BD4\u7684\u6BD4\u503C\u76F8\u7B49\u3002", "\u6BD4\u4F8B");
+      }
+      const direct = Math.random() < 0.5;
+      return this._choice(
+        direct ? "\u901F\u5EA6\u4E00\u5B9A\u65F6\uFF0C\u8DEF\u7A0B\u548C\u65F6\u95F4\u6210\u4EC0\u4E48\u6BD4\u4F8B\uFF1F" : "\u603B\u8DEF\u7A0B\u4E00\u5B9A\u65F6\uFF0C\u901F\u5EA6\u548C\u65F6\u95F4\u6210\u4EC0\u4E48\u6BD4\u4F8B\uFF1F",
+        "\u6B63\u6BD4\u4F8B\u4E0E\u53CD\u6BD4\u4F8B",
+        direct ? "正比例" : "反比例",
+        direct ? ["反比例", "不成比例", "无法确定"] : ["正比例", "不成比例", "无法确定"],
+        direct ? "路程 ÷ 时间 = 速度，商一定。" : "速度 × 时间 = 路程，积一定。",
+        "\u6B63\u6BD4\u4F8B\u4E0E\u53CD\u6BD4\u4F8B"
+      );
     }
     const t = Math.random();
     if (t < 0.4) {
@@ -976,7 +1111,7 @@ ${art.passage}`);
     if (!kp) return make();
     for (let i = 0; i < 60; i++) {
       const q = make();
-      if (q.kp === kp) return q;
+      if (q.kp === kp || q.kp.startsWith(`${kp}·`)) return q;
     }
     return make();
   }
