@@ -1,0 +1,26 @@
+{
+  "name": "edu-bank",
+  "version": "1.0.0",
+  "description": "可复用的教育题库模块：内置拼音/英语/数学/语文题库 + 出题判题引擎 + 答题统计与错题本。纯 ESM，零依赖，无构建。",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node test/self-check.js"
+  },
+  "keywords": [
+    "quiz",
+    "education",
+    "pinyin",
+    "english",
+    "math",
+    "chinese",
+    "question-bank"
+  ],
+  "license": "MIT"
+}

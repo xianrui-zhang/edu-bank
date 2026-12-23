@@ -1,0 +1,872 @@
+import { BANKS } from './banks.js';
+import { localDB } from './store.js';
+const SafeStore = {
+  _mem: {},
+  get(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return this._mem[key] ?? null;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      this._mem[key] = value;
+    }
+  },
+  remove(key) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      delete this._mem[key];
+    }
+  }
+};
+class QuestionEngine {
+  config = {
+    subject: "pinyin",
+    grade: 4,
+    answerMode: "choice",
+    battleSpeed: true
+  };
+  custom = { pinyinChars: [], englishWords: [], mathQuestions: [], chineseQuestions: [] };
+  ready = Promise.resolve();
+  constructor() {
+    this.loadCustom();
+  }
+  _rand(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+  _ri(a, b) {
+    return a + Math.floor(Math.random() * (b - a + 1));
+  }
+  _shuffle(arr) {
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
+  _choice(text, sub, correct, distractors, tip, kp, passage) {
+    const answer = String(correct);
+    const options = this._shuffle([answer, ...distractors.map(String)]);
+    return { text, sub, options, answer, tip: tip || "", kp, input: false, passage };
+  }
+  _input(text, sub, answer, tip, kp) {
+    return { text, sub, options: null, answer: String(answer), tip: tip || "", kp, input: true };
+  }
+  // ==================== 拼音 ====================
+  _genPinyin(grade) {
+    const P = BANKS.pinyin;
+    const allYunmu = P.yunmu_single.concat(P.yunmu_compound);
+    const types = ["char2p", "p2char", "classify", "spell"];
+    if (grade >= 2) types.push("zhengti", "sanpin");
+    if (grade >= 3) types.push("sanpin", "biaodiao");
+    const t = this._rand(types);
+    if (t === "char2p") {
+      const pool = this.custom.pinyinChars.length && Math.random() < 0.5 ? this.custom.pinyinChars : P.chars;
+      const w = this._rand(pool);
+      const others = pool.filter((x) => x.p !== w.p);
+      const ds = this._shuffle(others).slice(0, 3).map((x) => x.p);
+      return this._choice(`" ${w.h} " \u7684\u6B63\u786E\u62FC\u97F3\u662F\uFF1F`, "\u7ED9\u6C49\u5B57\u9009\u62FC\u97F3", w.p, ds.length === 3 ? ds : P.chars.slice(0, 3).map((x) => x.p), "", "\u62FC\u97F3\u6807\u6CE8");
+    }
+    if (t === "p2char") {
+      const pool = this.custom.pinyinChars.length && Math.random() < 0.5 ? this.custom.pinyinChars : P.chars;
+      const w = this._rand(pool);
+      const ds = this._shuffle(pool.filter((x) => x.h !== w.h)).slice(0, 3).map((x) => x.h);
+      return this._choice(`\u62FC\u97F3" ${w.p} "\u5BF9\u5E94\u7684\u6C49\u5B57\u662F\uFF1F`, "\u7ED9\u62FC\u97F3\u9009\u6C49\u5B57", w.h, ds, "", "\u62FC\u97F3\u8BA4\u8BFB");
+    }
+    if (t === "classify") {
+      const items = [
+        { v: this._rand(P.shengmu), c: "\u58F0\u6BCD" },
+        { v: this._rand(allYunmu), c: "\u97F5\u6BCD" },
+        { v: this._rand(P.zhengti), c: "\u6574\u4F53\u8BA4\u8BFB\u97F3\u8282" }
+      ];
+      const it = this._rand(items);
+      return this._choice(`" ${it.v} " \u5C5E\u4E8E\u54EA\u4E00\u7C7B\uFF1F`, "\u5B57\u6BCD\u5206\u7C7B", it.c, ["\u58F0\u6BCD", "\u97F5\u6BCD", "\u6574\u4F53\u8BA4\u8BFB\u97F3\u8282"].filter((x) => x !== it.c), "\u6574\u4F53\u8BA4\u8BFB\u97F3\u8282\u8981\u6574\u4F53\u8BB0\u5FC6\uFF0C\u4E0D\u7528\u62FC\u8BFB\u3002", "\u62FC\u97F3\u5206\u7C7B");
+    }
+    if (t === "spell") {
+      const s = this._rand(P.shengmu.filter((x) => x.length <= 1));
+      const y = this._rand(allYunmu);
+      const correct = s + y;
+      const ds = [y + s, s + this._rand(allYunmu.filter((x) => x !== y)), this._rand(P.zhengti)].filter((x) => x !== correct);
+      const two = P.yunmu_compound.includes(y);
+      return this._choice(`\u58F0\u6BCD" ${s} "\u548C\u97F5\u6BCD" ${y} "\u62FC\u5728\u4E00\u8D77\u662F\uFF1F`, "\u62FC\u97F3\u7EC4\u5408", correct, ds.slice(0, 3), two ? BANKS.pinyin.koujue.liangpin : "", "\u62FC\u8BFB\u7EC4\u5408");
+    }
+    if (t === "zhengti") {
+      const zt = this._rand(P.zhengti);
+      const ds = [];
+      let guard = 0;
+      while (ds.length < 3 && guard++ < 200) {
+        const s = this._rand(P.shengmu), y = this._rand(allYunmu);
+        const c = s + y;
+        if (c !== zt && !P.zhengti.includes(c) && !ds.includes(c)) ds.push(c);
+      }
+      return this._choice("\u4E0B\u9762\u54EA\u4E00\u4E2A\u662F\u6574\u4F53\u8BA4\u8BFB\u97F3\u8282\uFF1F", "\u6574\u4F53\u8BA4\u8BFB", zt, ds, BANKS.pinyin.koujue.zhengti, "\u6574\u4F53\u8BA4\u8BFB\u97F3\u8282");
+    }
+    if (t === "sanpin") {
+      const san = ["gu\u0101", "hu\xE1", "xi\xE0", "ji\u0101", "ku\xE0i", "shu\u014D", "gu\u01D2", "hu\u0101", "ji\u01CEo", "xi\xF3ng", "zu\xF2", "hu\xE0i"];
+      const liang = ["b\u0101", "m\u01D4", "d\xE0", "t\xEC", "n\u01DA", "l\xE8", "p\xF3", "f\u01CE", "s\xEC", "b\u01D0", "m\u01CE", "t\xE8"];
+      const pickSan = Math.random() < 0.5;
+      const correct = pickSan ? this._rand(san) : this._rand(liang);
+      const ds = this._shuffle(pickSan ? liang : san).slice(0, 3);
+      return this._choice("\u4E0B\u9762\u54EA\u4E00\u4E2A\u97F3\u8282\u662F" + (pickSan ? "\u4E09" : "\u4E24") + "\u62FC\u97F3\u8282\uFF1F", "\u62FC\u8BFB\u5224\u65AD", correct, ds, BANKS.pinyin.koujue.sanpin, "\u4E09\u62FC\u97F3\u8282");
+    }
+    const pairs = [["iu", "u"], ["ui", "i"], ["ao", "a"], ["ou", "o"]];
+    const pr = this._rand(pairs);
+    return this._choice(`" ${pr[0]} " \u4E24\u4E2A\u5B57\u6BCD\u5E76\u5217\u65F6\uFF0C\u58F0\u8C03\u5E94\u6807\u5728\u8C01\u4E0A\u9762\uFF1F`, "\u6807\u8C03\u89C4\u5219", pr[1], pr[0].split("").filter((x) => x !== pr[1]), BANKS.pinyin.koujue.biaodiao, "\u6807\u8C03\u89C4\u5219");
+  }
+  // ==================== 英语 ====================
+  _genEnglish(grade) {
+    let pool = BANKS.english.filter((w2) => w2.grade <= grade);
+    if (pool.length < 8) pool = BANKS.english.filter((w2) => w2.grade <= grade + 1);
+    const words = this.custom.englishWords.length ? this.custom.englishWords.concat(pool) : pool;
+    if (this.config.answerMode === "input" && Math.random() < 0.6) {
+      const w2 = this._rand(words);
+      return this._input(`\u8BF7\u62FC\u5199\uFF1A" ${w2.zh} " \u7684\u82F1\u8BED\u5355\u8BCD`, "\u770B\u4E2D\u6587\u62FC\u82F1\u8BED", w2.en, "", "\u82F1\u8BD1\u62FC\u5199");
+    }
+    const t = Math.random() < 0.5 ? "e2z" : "z2e";
+    const w = this._rand(words);
+    const others = words.filter((x) => x.zh !== w.zh && x.en !== w.en);
+    const ds = this._shuffle(others).slice(0, 3);
+    if (t === "e2z") {
+      return this._choice(`" ${w.en} " \u7684\u4E2D\u6587\u610F\u601D\u662F\uFF1F`, "\u770B\u82F1\u6587\u9009\u4E2D\u6587", w.zh, ds.map((x) => x.zh), "", "\u82F1\u8BD1\u4E2D");
+    }
+    return this._choice(`" ${w.zh} " \u7684\u82F1\u8BED\u662F\uFF1F`, "\u770B\u4E2D\u6587\u9009\u82F1\u8BED", w.en, ds.map((x) => x.en), "", "\u4E2D\u8BD1\u82F1");
+  }
+  // ==================== 数学 ====================
+  _genMath(grade) {
+    if (this.custom.mathQuestions.length && Math.random() < 0.5) {
+      const q = this._rand(this.custom.mathQuestions);
+      return { text: q.q, sub: "\u81EA\u5B9A\u4E49\u9898\u5E93", options: null, answer: String(q.a), tip: "", kp: q.kp || "\u81EA\u5B9A\u4E49", input: true };
+    }
+    const g = grade;
+    if (g === 1) {
+      const t2 = Math.random() < 0.5 ? "a10" : "a20";
+      if (t2 === "a10") {
+        const a2 = this._ri(1, 9), b2 = this._ri(1, 9 - a2 + 1);
+        return Math.random() < 0.5 ? this._input(`${a2} + ${b2} = ?`, "10\u4EE5\u5185\u52A0\u6CD5", a2 + b2, "", "10\u4EE5\u5185\u52A0\u51CF\u6CD5") : this._input(`${a2 + b2} - ${a2} = ?`, "10\u4EE5\u5185\u51CF\u6CD5", b2, "", "10\u4EE5\u5185\u52A0\u51CF\u6CD5");
+      }
+      const a = this._ri(5, 18), b = this._ri(2, 20 - a);
+      return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "20\u4EE5\u5185\u52A0\u6CD5", a + b, "", "20\u4EE5\u5185\u52A0\u51CF\u6CD5") : this._input(`${a + b} - ${b} = ?`, "20\u4EE5\u5185\u51CF\u6CD5", a, "", "20\u4EE5\u5185\u52A0\u51CF\u6CD5");
+    }
+    if (g === 2) {
+      if (Math.random() < 0.5) {
+        const a2 = this._ri(11, 89), b2 = this._ri(11, 99 - a2);
+        return Math.random() < 0.5 ? this._input(`${a2} + ${b2} = ?`, "100\u4EE5\u5185\u52A0\u6CD5", a2 + b2, "", "100\u4EE5\u5185\u52A0\u51CF\u6CD5") : this._input(`${a2 + b2} - ${b2} = ?`, "100\u4EE5\u5185\u51CF\u6CD5", a2, "", "100\u4EE5\u5185\u52A0\u51CF\u6CD5");
+      }
+      const a = this._ri(2, 9), b = this._ri(2, 9);
+      return this._input(`${a} \xD7 ${b} = ?`, "\u8868\u5185\u4E58\u6CD5", a * b, BANKS.math.koujue.chengfa, "\u8868\u5185\u4E58\u6CD5");
+    }
+    if (g === 3) {
+      if (Math.random() < 0.5) {
+        const a2 = this._ri(2, 9), b2 = this._ri(2, 9);
+        return this._input(`${a2 * b2} \xF7 ${a2} = ?`, "\u8868\u5185\u9664\u6CD5", b2, BANKS.math.koujue.chufa, "\u8868\u5185\u9664\u6CD5");
+      }
+      const a = this._ri(2, 9), b = this._ri(2, 9), c = this._ri(2, 20);
+      return this._input(`${a} \xD7 ${b} + ${c} = ?`, "\u4E24\u6B65\u6DF7\u5408\u8FD0\u7B97", a * b + c, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
+    }
+    if (g === 4) {
+      const t2 = Math.random();
+      if (t2 < 0.06) {
+        const a = this._ri(2, 15), b = this._ri(2, 15), c = this._ri(2, 6);
+        return this._input(`(${a} + ${b}) \xD7 ${c} = ?`, "\u5E26\u62EC\u53F7\u6DF7\u5408\u8FD0\u7B97", (a + b) * c, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
+      }
+      if (t2 < 0.12) {
+        const d = this._ri(2, 6), c = d * this._ri(2, 6), a = this._ri(3, 9), b = this._ri(3, 9);
+        return this._input(`${a} \xD7 ${b} \u2212 ${c} \xF7 ${d} = ?`, "\u4E58\u9664\u6DF7\u5408\u8FD0\u7B97", a * b - c / d, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
+      }
+      if (t2 < 0.16) {
+        const p = this._ri(2, 6), q = this._ri(2, 6);
+        return this._input(`\u679C\u56ED\u91CC\u6709 ${p} \u68F5\u6843\u6811\uFF0C\u68A8\u6811\u7684\u68F5\u6570\u662F\u6843\u6811\u7684 ${q} \u500D\uFF0C\u68A8\u6811\u6709\u591A\u5C11\u68F5\uFF1F`, "\u500D\u6570\u5E94\u7528\u9898", p * q, "", "\u7B80\u5355\u5E94\u7528\u9898");
+      }
+      if (t2 < 0.4) return this._genOpLaws();
+      if (t2 < 0.58) return this._genBigNumbers();
+      if (t2 < 0.72) return this._genAngles();
+      if (t2 < 0.84) return this._genMul2();
+      return this._genQuantity();
+    }
+    if (g === 5) {
+      const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
+      const A = parseFloat(a), B = parseFloat(b);
+      return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "\u5C0F\u6570\u52A0\u6CD5", +(A + B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5") : this._input(`${Math.max(A, B)} \u2212 ${Math.min(A, B)} = ?`, "\u5C0F\u6570\u51CF\u6CD5", +Math.abs(A - B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
+    }
+    const t = Math.random();
+    if (t < 0.4) {
+      const a = this._ri(2, 20), b = this._ri(2, 9), c = this._ri(2, 9), d = this._ri(2, 5);
+      return this._input(`${a} \xD7 ${b} + ${c} \xD7 ${d} = ?`, "\u591A\u6B65\u6DF7\u5408\u8FD0\u7B97", a * b + c * d, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
+    }
+    const v = this._ri(20, 60), h = this._ri(2, 5);
+    return this._input(`\u4E00\u8F86\u6C7D\u8F66\u6BCF\u5C0F\u65F6\u884C\u9A76 ${v} \u5343\u7C73\uFF0C\u884C\u9A76\u4E86 ${h} \u5C0F\u65F6\uFF0C\u4E00\u5171\u884C\u9A76\u591A\u5C11\u5343\u7C73\uFF1F`, "\u884C\u7A0B\u5E94\u7528\u9898", v * h, "", "\u7B80\u5355\u5E94\u7528\u9898");
+  }
+  _genOpLaws() {
+    const t = this._rand(["addNice", "mulNice", "distributive", "minusNice", "lawName", "fillBlank"]);
+    if (t === "addNice") {
+      const p = this._ri(11, 88), q = 100 - p, c2 = this._ri(11, 89);
+      return this._input(`${p} + ${c2} + ${q} = ?`, "\u52A0\u6CD5\u7B80\u4FBF\u8BA1\u7B97", 100 + c2, "", "\u8FD0\u7B97\u5F8B\xB7\u52A0\u6CD5");
+    }
+    if (t === "mulNice") {
+      const pair = this._rand([[25, 4], [125, 8], [50, 2], [20, 5]]);
+      const p = pair[0], q = pair[1], a2 = this._ri(2, 9);
+      return this._input(`${a2} \xD7 ${p} \xD7 ${q} = ?`, "\u4E58\u6CD5\u7B80\u4FBF\u8BA1\u7B97", a2 * p * q, "", "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5");
+    }
+    if (t === "distributive") {
+      const c2 = this._rand([12, 15, 16, 24, 25, 35, 45]);
+      const a2 = this._ri(11, 89), b = 100 - a2;
+      return this._input(`${a2} \xD7 ${c2} + ${b} \xD7 ${c2} = ?`, "\u4E58\u6CD5\u5206\u914D\u5F8B\u7B80\u4FBF\u8BA1\u7B97", 100 * c2, "", "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5\u5206\u914D\u5F8B");
+    }
+    if (t === "minusNice") {
+      const b = this._ri(11, 89), c2 = 100 - b, a2 = this._ri(150, 500);
+      return this._input(`${a2} \u2212 ${b} \u2212 ${c2} = ?`, "\u8FDE\u51CF\u7B80\u4FBF\u8BA1\u7B97", a2 - 100, "", "\u8FD0\u7B97\u5F8B\xB7\u51CF\u6CD5\u6027\u8D28");
+    }
+    if (t === "lawName") {
+      const laws = [
+        ["\u52A0\u6CD5\u4EA4\u6362\u5F8B", "a + b = b + a"],
+        ["\u52A0\u6CD5\u7ED3\u5408\u5F8B", "(a + b) + c = a + (b + c)"],
+        ["\u4E58\u6CD5\u4EA4\u6362\u5F8B", "a \xD7 b = b \xD7 a"],
+        ["\u4E58\u6CD5\u7ED3\u5408\u5F8B", "(a \xD7 b) \xD7 c = a \xD7 (b \xD7 c)"],
+        ["\u4E58\u6CD5\u5206\u914D\u5F8B", "(a + b) \xD7 c = a \xD7 c + b \xD7 c"],
+        ["\u51CF\u6CD5\u7684\u6027\u8D28", "a \u2212 b \u2212 c = a \u2212 (b + c)"]
+      ];
+      const law = this._rand(laws);
+      const ds = this._shuffle(laws.filter((x) => x[0] !== law[0])).slice(0, 3).map((x) => x[0]);
+      return this._choice(`\u7B49\u5F0F\u300C${law[1]}\u300D\u8FD0\u7528\u7684\u662F\u4EC0\u4E48\u8FD0\u7B97\u5F8B\uFF1F`, "\u8BA4\u8BC6\u8FD0\u7B97\u5F8B", law[0], ds, "", "\u8FD0\u7B97\u5F8B\xB7\u8FA8\u6790");
+    }
+    const kind = this._rand(["addSwap", "addAssoc", "mulSwap", "mulDist"]);
+    if (kind === "addSwap") {
+      const a2 = this._ri(11, 45), b = this._ri(46, 99 - a2);
+      return this._input(`\u6839\u636E\u52A0\u6CD5\u4EA4\u6362\u5F8B\uFF1A${a2} + ${b} = ${b} + ( )\uFF0C( )\u91CC\u5E94\u586B\u51E0\uFF1F`, "\u8FD0\u7B97\u5F8B\u586B\u7A7A", a2, "", "\u8FD0\u7B97\u5F8B\xB7\u52A0\u6CD5");
+    }
+    if (kind === "addAssoc") {
+      const a2 = this._ri(11, 60), b = this._ri(11, 60), c2 = this._ri(11, 60);
+      return this._input(`\u6839\u636E\u52A0\u6CD5\u7ED3\u5408\u5F8B\uFF1A(${a2} + ${b}) + ${c2} = ${a2} + (${b} + ( ))\uFF0C( )\u91CC\u5E94\u586B\u51E0\uFF1F`, "\u8FD0\u7B97\u5F8B\u586B\u7A7A", c2, "", "\u8FD0\u7B97\u5F8B\xB7\u52A0\u6CD5");
+    }
+    if (kind === "mulSwap") {
+      const a2 = this._ri(2, 9);
+      let b = this._ri(2, 9);
+      if (b === a2) b = a2 === 9 ? 1 : a2 + 1;
+      return this._input(`\u6839\u636E\u4E58\u6CD5\u4EA4\u6362\u5F8B\uFF1A${a2} \xD7 ${b} = ${b} \xD7 ( )\uFF0C( )\u91CC\u5E94\u586B\u51E0\uFF1F`, "\u8FD0\u7B97\u5F8B\u586B\u7A7A", a2, "", "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5");
+    }
+    const a = this._ri(2, 9), c = this._ri(2, 9);
+    let d = this._ri(2, 9);
+    if (d === c) d = c === 9 ? 8 : c + 1;
+    return this._input(`\u6839\u636E\u4E58\u6CD5\u5206\u914D\u5F8B\uFF1A${a} \xD7 (${c} + ${d}) = ${a} \xD7 ${c} + ${a} \xD7 ( )\uFF0C( )\u91CC\u5E94\u586B\u51E0\uFF1F`, "\u8FD0\u7B97\u5F8B\u586B\u7A7A", d, "", "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5\u5206\u914D\u5F8B");
+  }
+  _genBigNumbers() {
+    const t = this._rand(["wan", "yi", "round", "compare", "compose"]);
+    if (t === "wan") {
+      const w = this._ri(11, 999);
+      return this._input(`${w * 1e4} \u6539\u5199\u6210\u7528\u300C\u4E07\u300D\u4F5C\u5355\u4F4D\u7684\u6570\u662F ( ) \u4E07\u3002`, "\u5927\u6570\u6539\u5199", w, "", "\u5927\u6570\xB7\u6539\u5199");
+    }
+    if (t === "yi") {
+      const y = this._ri(11, 99);
+      return this._input(`${y * 1e8} \u6539\u5199\u6210\u7528\u300C\u4EBF\u300D\u4F5C\u5355\u4F4D\u7684\u6570\u662F ( ) \u4EBF\u3002`, "\u5927\u6570\u6539\u5199", y, "", "\u5927\u6570\xB7\u6539\u5199");
+    }
+    if (t === "round") {
+      const base = this._ri(11, 98), extra = this._ri(1, 9999);
+      const num = base * 1e4 + extra;
+      const ans = extra >= 5e3 ? base + 1 : base;
+      return this._input(`${num} \u56DB\u820D\u4E94\u5165\u5230\u4E07\u4F4D\u7EA6\u662F ( ) \u4E07\u3002`, "\u6C42\u8FD1\u4F3C\u6570", ans, "", "\u5927\u6570\xB7\u8FD1\u4F3C\u6570");
+    }
+    if (t === "compare") {
+      let a = this._ri(100, 999) * 1e4 + this._ri(0, 9999);
+      let b = this._ri(100, 999) * 1e4 + this._ri(0, 9999);
+      while (b === a) b = this._ri(100, 999) * 1e4 + this._ri(0, 9999);
+      const ans = a > b ? ">" : "<";
+      return this._choice(`\u6BD4\u8F83\u5927\u5C0F\uFF1A${a} \u25CB ${b}\uFF0C\u25CB \u91CC\u5E94\u586B\u4EC0\u4E48\uFF1F`, "\u5927\u6570\u6BD4\u8F83\u5927\u5C0F", ans, [">", "<", "="].filter((x) => x !== ans), "", "\u5927\u6570\xB7\u6BD4\u8F83\u5927\u5C0F");
+    }
+    const places = [
+      [1e7, "\u5343\u4E07"],
+      [1e6, "\u767E\u4E07"],
+      [1e5, "\u5341\u4E07"],
+      [1e4, "\u4E07"],
+      [1e3, "\u5343"],
+      [100, "\u767E"],
+      [10, "\u5341"],
+      [1, "\u4E2A"]
+    ];
+    const picked = this._shuffle(places).slice(0, 3);
+    const comps = picked.map(([v, name]) => ({ v, name, d: this._ri(1, 9) }));
+    const correct = comps.reduce((s, c) => s + c.d * c.v, 0);
+    const desc = comps.map((c) => `${c.d} \u4E2A${c.name}`).join("\u3001");
+    const wrong = /* @__PURE__ */ new Set();
+    let guard = 0;
+    while (wrong.size < 3 && guard++ < 80) {
+      const c = this._rand(comps);
+      const nv = Math.random() < 0.5 ? c.v * 10 : Math.floor(c.v / 10);
+      if (!nv) continue;
+      const cand = correct - c.d * c.v + c.d * nv;
+      if (cand > 0 && cand !== correct && !wrong.has(cand)) wrong.add(cand);
+    }
+    let k = 1;
+    while (wrong.size < 3) {
+      const cand = correct + k * 1e3;
+      if (cand !== correct && !wrong.has(cand)) wrong.add(cand);
+      k++;
+    }
+    return this._choice(`\u4E00\u4E2A\u6570\u7531 ${desc} \u7EC4\u6210\uFF0C\u8FD9\u4E2A\u6570\u662F\uFF1F`, "\u6570\u7684\u7EC4\u6210", correct, [...wrong], "", "\u5927\u6570\xB7\u6570\u7684\u7EC4\u6210");
+  }
+  _genAngles() {
+    const t = this._rand(["complement", "classify", "triangle", "concept"]);
+    if (t === "complement") {
+      const kind = this._rand(["right", "straight", "round"]);
+      if (kind === "right") {
+        const x2 = this._ri(10, 80);
+        return this._input(`\u4E00\u4E2A\u76F4\u89D2\u51CF\u53BB ${x2}\xB0 \u7684\u89D2\uFF0C\u5269\u4E0B\u7684\u89D2\u662F\u591A\u5C11\u5EA6\uFF1F`, "\u89D2\u5EA6\u8BA1\u7B97", 90 - x2, "", "\u7EBF\u4E0E\u89D2\xB7\u89D2\u5EA6\u8BA1\u7B97");
+      }
+      if (kind === "straight") {
+        const x2 = this._ri(15, 165);
+        return this._input(`\u4E00\u4E2A\u5E73\u89D2\u51CF\u53BB ${x2}\xB0 \u7684\u89D2\uFF0C\u5269\u4E0B\u7684\u89D2\u662F\u591A\u5C11\u5EA6\uFF1F`, "\u89D2\u5EA6\u8BA1\u7B97", 180 - x2, "", "\u7EBF\u4E0E\u89D2\xB7\u89D2\u5EA6\u8BA1\u7B97");
+      }
+      const x = this._ri(20, 340);
+      return this._input(`\u4E00\u4E2A\u5468\u89D2\u51CF\u53BB ${x}\xB0 \u7684\u89D2\uFF0C\u5269\u4E0B\u7684\u89D2\u662F\u591A\u5C11\u5EA6\uFF1F`, "\u89D2\u5EA6\u8BA1\u7B97", 360 - x, "", "\u7EBF\u4E0E\u89D2\xB7\u89D2\u5EA6\u8BA1\u7B97");
+    }
+    if (t === "classify") {
+      const kinds = [
+        ["\u9510\u89D2", this._ri(10, 80)],
+        ["\u76F4\u89D2", 90],
+        ["\u949D\u89D2", this._ri(100, 170)],
+        ["\u5E73\u89D2", 180],
+        ["\u5468\u89D2", 360]
+      ];
+      const [name, deg] = this._rand(kinds);
+      const ds = this._shuffle(["\u9510\u89D2", "\u76F4\u89D2", "\u949D\u89D2", "\u5E73\u89D2", "\u5468\u89D2"].filter((x) => x !== name)).slice(0, 3);
+      return this._choice(`\u4E00\u4E2A ${deg}\xB0 \u7684\u89D2\u662F\u4EC0\u4E48\u89D2\uFF1F`, "\u89D2\u7684\u5206\u7C7B", name, ds, "", "\u7EBF\u4E0E\u89D2\xB7\u89D2\u7684\u5206\u7C7B");
+    }
+    if (t === "triangle") {
+      const pairs = [[30, 45], [45, 60], [45, 90], [30, 90], [60, 90], [90, 90]];
+      const pr = this._rand(pairs);
+      return this._input(`\u7528\u4E00\u526F\u4E09\u89D2\u677F\u62FC\u89D2\uFF1A${pr[0]}\xB0 \u7684\u89D2\u548C ${pr[1]}\xB0 \u7684\u89D2\u62FC\u5728\u4E00\u8D77\uFF0C\u662F\u591A\u5C11\u5EA6\uFF1F`, "\u4E09\u89D2\u677F\u62FC\u89D2", pr[0] + pr[1], "", "\u7EBF\u4E0E\u89D2\xB7\u4E09\u89D2\u677F");
+    }
+    const bank = [
+      {
+        q: "\u4E0B\u9762\u5173\u4E8E\u7EBF\u6BB5\u7684\u8BF4\u6CD5\uFF0C\u6B63\u786E\u7684\u662F\uFF1F",
+        a: "\u7EBF\u6BB5\u6709\u4E24\u4E2A\u7AEF\u70B9\uFF0C\u53EF\u4EE5\u91CF\u51FA\u957F\u5EA6",
+        d: ["\u7EBF\u6BB5\u53EA\u6709\u4E00\u4E2A\u7AEF\u70B9", "\u7EBF\u6BB5\u53EF\u4EE5\u5411\u4E24\u7AEF\u65E0\u9650\u5EF6\u4F38", "\u7EBF\u6BB5\u6CA1\u6709\u7AEF\u70B9"]
+      },
+      {
+        q: "\u4E0B\u9762\u5173\u4E8E\u5C04\u7EBF\u7684\u8BF4\u6CD5\uFF0C\u6B63\u786E\u7684\u662F\uFF1F",
+        a: "\u5C04\u7EBF\u53EA\u6709\u4E00\u4E2A\u7AEF\u70B9\uFF0C\u53EF\u4EE5\u5411\u4E00\u7AEF\u65E0\u9650\u5EF6\u4F38",
+        d: ["\u5C04\u7EBF\u6709\u4E24\u4E2A\u7AEF\u70B9", "\u5C04\u7EBF\u53EF\u4EE5\u5411\u4E24\u7AEF\u65E0\u9650\u5EF6\u4F38", "\u5C04\u7EBF\u6CA1\u6709\u7AEF\u70B9"]
+      },
+      {
+        q: "\u4E0B\u9762\u5173\u4E8E\u76F4\u7EBF\u7684\u8BF4\u6CD5\uFF0C\u6B63\u786E\u7684\u662F\uFF1F",
+        a: "\u76F4\u7EBF\u6CA1\u6709\u7AEF\u70B9\uFF0C\u53EF\u4EE5\u5411\u4E24\u7AEF\u65E0\u9650\u5EF6\u4F38",
+        d: ["\u76F4\u7EBF\u53EA\u6709\u4E00\u4E2A\u7AEF\u70B9", "\u76F4\u7EBF\u6709\u4E24\u4E2A\u7AEF\u70B9", "\u76F4\u7EBF\u53EF\u4EE5\u91CF\u51FA\u957F\u5EA6"]
+      },
+      {
+        q: "\u4E0B\u9762\u5173\u4E8E\u5782\u76F4\u7684\u8BF4\u6CD5\uFF0C\u6B63\u786E\u7684\u662F\uFF1F",
+        a: "\u4E24\u6761\u76F4\u7EBF\u76F8\u4EA4\u6210\u76F4\u89D2\uFF0C\u8FD9\u4E24\u6761\u76F4\u7EBF\u4E92\u76F8\u5782\u76F4",
+        d: ["\u4E24\u6761\u76F4\u7EBF\u76F8\u4EA4\uFF0C\u5C31\u4E00\u5B9A\u4E92\u76F8\u5782\u76F4", "\u4E24\u6761\u76F4\u7EBF\u4E92\u76F8\u5782\u76F4\uFF0C\u5B83\u4EEC\u4E00\u5B9A\u4E0D\u76F8\u4EA4", "\u4E24\u6761\u76F4\u7EBF\u76F8\u4EA4\u6210\u9510\u89D2\uFF0C\u8FD9\u4E24\u6761\u76F4\u7EBF\u4E92\u76F8\u5782\u76F4"]
+      },
+      {
+        q: "\u4E0B\u9762\u5173\u4E8E\u5E73\u884C\u7684\u8BF4\u6CD5\uFF0C\u6B63\u786E\u7684\u662F\uFF1F",
+        a: "\u540C\u4E00\u5E73\u9762\u5185\u4E0D\u76F8\u4EA4\u7684\u4E24\u6761\u76F4\u7EBF\u4E92\u76F8\u5E73\u884C",
+        d: ["\u4E24\u6761\u76F4\u7EBF\u76F8\u4EA4\uFF0C\u5B83\u4EEC\u5C31\u4E92\u76F8\u5E73\u884C", "\u4E24\u6761\u4E92\u76F8\u5E73\u884C\u7684\u76F4\u7EBF\u4E00\u5B9A\u76F8\u4EA4", "\u4E24\u6761\u5E73\u884C\u7EBF\u4E4B\u95F4\u7684\u8DDD\u79BB\u4E0D\u76F8\u7B49"]
+      }
+    ];
+    const item = this._rand(bank);
+    return this._choice(item.q, "\u7EBF\u7684\u8BA4\u8BC6", item.a, item.d, "", "\u7EBF\u4E0E\u89D2\xB7\u6982\u5FF5");
+  }
+  _genMul2() {
+    const t = this._rand(["mul3x2", "change", "estimate", "pattern"]);
+    if (t === "mul3x2") {
+      const a = this._ri(101, 999), b = this._ri(11, 99);
+      return this._input(`${a} \xD7 ${b} = ?`, "\u4E09\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570", a * b, "", "\u6574\u6570\u4E58\u6CD5\xB7\u4E09\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570");
+    }
+    if (t === "change") {
+      const a = this._ri(12, 49), b = this._ri(11, 49), k = this._rand([2, 3, 4, 5, 10]);
+      return this._input(`\u5DF2\u77E5 ${a} \xD7 ${b} = ${a * b}\uFF0C\u90A3\u4E48 ${a * k} \xD7 ${b} = ?`, "\u79EF\u7684\u53D8\u5316\u89C4\u5F8B", a * b * k, "", "\u6574\u6570\u4E58\u6CD5\xB7\u79EF\u7684\u53D8\u5316\u89C4\u5F8B");
+    }
+    if (t === "estimate") {
+      const a = this._ri(2, 9) * 100 + this._ri(-3, 3);
+      const b = this._ri(2, 9) * 10 + this._ri(-2, 2);
+      const ans = Math.round(a / 100) * 100 * (Math.round(b / 10) * 10);
+      const ds = [ans * 10, Math.round(ans / 10), ans * 100].filter((x) => x !== ans);
+      return this._choice(`\u4F30\u7B97\uFF1A${a} \xD7 ${b} \u7684\u79EF\u5927\u7EA6\u662F\uFF1F`, "\u4E58\u6CD5\u4F30\u7B97", ans, ds.slice(0, 3), "", "\u6574\u6570\u4E58\u6CD5\xB7\u4F30\u7B97");
+    }
+    const pats = [
+      ["11 \xD7 11 = 121\uFF0C111 \xD7 111 = 12321", "1111 \xD7 1111", 1111 * 1111],
+      ["9 \xD7 9 = 81\uFF0C99 \xD7 99 = 9801", "999 \xD7 999", 999 * 999],
+      ["142857 \xD7 1 = 142857\uFF0C142857 \xD7 2 = 285714", "142857 \xD7 3", 142857 * 3],
+      ["1 \xD7 9 + 2 = 11\uFF0C12 \xD7 9 + 3 = 111", "123 \xD7 9 + 4", 123 * 9 + 4]
+    ];
+    const pa = this._rand(pats);
+    return this._input(`\u627E\u89C4\u5F8B\uFF1A${pa[0]}\uFF0C\u90A3\u4E48 ${pa[1]} = ?`, "\u627E\u89C4\u5F8B", pa[2], "", "\u6574\u6570\u4E58\u6CD5\xB7\u627E\u89C4\u5F8B");
+  }
+  _genQuantity() {
+    const t = this._rand(["totalPrice", "price", "count", "distance", "speed", "time", "meet", "sumPart"]);
+    const items = [["\u7B14\u8BB0\u672C", "\u672C"], ["\u94A2\u7B14", "\u652F"], ["\u6545\u4E8B\u4E66", "\u672C"], ["\u94C5\u7B14", "\u652F"], ["\u9762\u5305", "\u4E2A"], ["\u82F9\u679C", "\u4E2A"]];
+    if (t === "totalPrice") {
+      const it = this._rand(items), p = this._ri(3, 15), n = this._ri(2, 9);
+      return this._input(`\u6BCF${it[1]}${it[0]} ${p} \u5143\uFF0C\u4E70 ${n} ${it[1]}\u4E00\u5171\u9700\u8981\u591A\u5C11\u5143\uFF1F`, "\u5355\u4EF7\xB7\u6570\u91CF\xB7\u603B\u4EF7", p * n, "", "\u6570\u91CF\u5173\u7CFB\xB7\u5355\u4EF7\u6570\u91CF\u603B\u4EF7");
+    }
+    if (t === "price") {
+      const it = this._rand(items), p = this._ri(3, 15), n = this._ri(2, 9);
+      return this._input(`\u4E70 ${n} ${it[1]}${it[0]}\u4E00\u5171\u7528\u4E86 ${p * n} \u5143\uFF0C\u6BCF${it[1]}\u591A\u5C11\u5143\uFF1F`, "\u5355\u4EF7\xB7\u6570\u91CF\xB7\u603B\u4EF7", p, "", "\u6570\u91CF\u5173\u7CFB\xB7\u5355\u4EF7\u6570\u91CF\u603B\u4EF7");
+    }
+    if (t === "count") {
+      const it = this._rand(items), p = this._ri(3, 15), n = this._ri(2, 9);
+      return this._input(`\u7528 ${p * n} \u5143\u4E70${it[0]}\uFF0C\u6BCF${it[1]} ${p} \u5143\uFF0C\u53EF\u4EE5\u4E70\u591A\u5C11${it[1]}\uFF1F`, "\u5355\u4EF7\xB7\u6570\u91CF\xB7\u603B\u4EF7", n, "", "\u6570\u91CF\u5173\u7CFB\xB7\u5355\u4EF7\u6570\u91CF\u603B\u4EF7");
+    }
+    const vh = this._rand(["\u6C7D\u8F66", "\u706B\u8F66", "\u5BA2\u8F66"]);
+    if (t === "distance") {
+      const v = this._ri(40, 120), h = this._ri(2, 8);
+      return this._input(`\u4E00\u8F86${vh}\u6BCF\u5C0F\u65F6\u884C\u9A76 ${v} \u5343\u7C73\uFF0C${h} \u5C0F\u65F6\u884C\u9A76\u591A\u5C11\u5343\u7C73\uFF1F`, "\u901F\u5EA6\xB7\u65F6\u95F4\xB7\u8DEF\u7A0B", v * h, "", "\u6570\u91CF\u5173\u7CFB\xB7\u901F\u5EA6\u65F6\u95F4\u8DEF\u7A0B");
+    }
+    if (t === "speed") {
+      const v = this._ri(40, 120), h = this._ri(2, 8);
+      return this._input(`\u4E00\u8F86${vh} ${h} \u5C0F\u65F6\u884C\u9A76\u4E86 ${v * h} \u5343\u7C73\uFF0C\u5B83\u7684\u901F\u5EA6\u662F\u6BCF\u5C0F\u65F6\u591A\u5C11\u5343\u7C73\uFF1F`, "\u901F\u5EA6\xB7\u65F6\u95F4\xB7\u8DEF\u7A0B", v, "", "\u6570\u91CF\u5173\u7CFB\xB7\u901F\u5EA6\u65F6\u95F4\u8DEF\u7A0B");
+    }
+    if (t === "time") {
+      const v = this._ri(40, 120), h = this._ri(2, 8);
+      return this._input(`\u4E00\u8F86${vh}\u6BCF\u5C0F\u65F6\u884C\u9A76 ${v} \u5343\u7C73\uFF0C\u884C\u9A76 ${v * h} \u5343\u7C73\u9700\u8981\u591A\u5C11\u5C0F\u65F6\uFF1F`, "\u901F\u5EA6\xB7\u65F6\u95F4\xB7\u8DEF\u7A0B", h, "", "\u6570\u91CF\u5173\u7CFB\xB7\u901F\u5EA6\u65F6\u95F4\u8DEF\u7A0B");
+    }
+    if (t === "meet") {
+      const v1 = this._ri(40, 80), v2 = this._ri(40, 80), h = this._ri(2, 6);
+      return this._input(`\u7532\u3001\u4E59\u4E24\u8F66\u4ECE\u4E24\u5730\u540C\u65F6\u51FA\u53D1\u76F8\u5411\u800C\u884C\uFF0C\u7532\u8F66\u6BCF\u5C0F\u65F6\u884C ${v1} \u5343\u7C73\uFF0C\u4E59\u8F66\u6BCF\u5C0F\u65F6\u884C ${v2} \u5343\u7C73\uFF0C${h} \u5C0F\u65F6\u540E\u76F8\u9047\uFF0C\u4E24\u5730\u76F8\u8DDD\u591A\u5C11\u5343\u7C73\uFF1F`, "\u76F8\u9047\u95EE\u9898", (v1 + v2) * h, "", "\u6570\u91CF\u5173\u7CFB\xB7\u76F8\u9047\u95EE\u9898");
+    }
+    if (Math.random() < 0.5) {
+      const total = this._ri(80, 300), a2 = this._ri(10, Math.floor((total - 10) / 2)), b2 = this._ri(10, total - 10 - a2);
+      return this._input(`\u6C34\u679C\u5E97\u6709 ${total} \u5343\u514B\u82F9\u679C\uFF0C\u4E0A\u5348\u5356\u51FA ${a2} \u5343\u514B\uFF0C\u4E0B\u5348\u5356\u51FA ${b2} \u5343\u514B\uFF0C\u8FD8\u5269\u591A\u5C11\u5343\u514B\uFF1F`, "\u603B\u91CF\u4E0E\u5206\u91CF", total - a2 - b2, "", "\u6570\u91CF\u5173\u7CFB\xB7\u603B\u91CF\u4E0E\u5206\u91CF");
+    }
+    const a = this._ri(12, 60), b = this._ri(5, 40);
+    return this._input(`\u7B2C\u4E00\u5C0F\u7EC4\u6458\u4E86 ${a} \u4E2A\u6843\u5B50\uFF0C\u7B2C\u4E8C\u5C0F\u7EC4\u6BD4\u7B2C\u4E00\u5C0F\u7EC4\u591A\u6458 ${b} \u4E2A\uFF0C\u4E24\u4E2A\u5C0F\u7EC4\u4E00\u5171\u6458\u4E86\u591A\u5C11\u4E2A\uFF1F`, "\u603B\u91CF\u4E0E\u5206\u91CF", a + (a + b), "", "\u6570\u91CF\u5173\u7CFB\xB7\u603B\u91CF\u4E0E\u5206\u91CF");
+  }
+  // ==================== 四年级语文（统编版四上 / 四下，A 类四选一） ====================
+  _genChinese(_grade) {
+    const C = BANKS.chinese;
+    if (this.custom.chineseQuestions.length && Math.random() < 0.4) {
+      const q = this._rand(this.custom.chineseQuestions);
+      const ans = String(q.a);
+      if (q.options && q.options.length >= 2) {
+        const ds = this._shuffle(q.options.map(String).filter((x) => x !== ans)).slice(0, 3);
+        return this._choice(q.q, "\u81EA\u5B9A\u4E49\u9898\u5E93", ans, ds, "", q.kp || "\u81EA\u5B9A\u4E49", q.passage);
+      }
+      return { text: q.q, sub: "\u81EA\u5B9A\u4E49\u9898\u5E93", options: null, answer: ans, tip: "", kp: q.kp || "\u81EA\u5B9A\u4E49", input: true, passage: q.passage };
+    }
+    const fromPool = (pool, sub, kp, extra) => {
+      const it = this._rand(pool);
+      const ans = String(it.a);
+      const taken = /* @__PURE__ */ new Set([ans]);
+      const ds = [];
+      for (const d of extra ? extra(it) : it.ds || []) {
+        const s = String(d);
+        if (!taken.has(s)) {
+          ds.push(s);
+          taken.add(s);
+        }
+      }
+      for (const s of this._shuffle(pool.map((x) => String(x.a)))) {
+        if (ds.length >= 3) break;
+        if (!taken.has(s)) {
+          ds.push(s);
+          taken.add(s);
+        }
+      }
+      return this._choice(it.q, sub, ans, ds.slice(0, 3), it.tip || "", kp || it.kp || sub);
+    };
+    const t = this._rand([
+      "poemNext",
+      "poemAuthor",
+      "polyphone",
+      "confuse",
+      "synonym",
+      "antonym",
+      "idiom",
+      "rhetoric",
+      "conjunction",
+      "sentenceFix",
+      "meaning",
+      "collocation",
+      "accumulation",
+      "literature",
+      "pinyinWords",
+      "sentenceRewrite",
+      "reading"
+    ]);
+    if (t === "poemNext") {
+      const all = [];
+      C.poems.forEach((p) => p.couplets.forEach((pair) => all.push({ up: pair[0], down: pair[1] })));
+      const c = this._rand(all);
+      const reverse = Math.random() < 0.3;
+      const ans = reverse ? c.up : c.down;
+      const pool = all.map((x) => reverse ? x.up : x.down);
+      return this._choice(
+        reverse ? `\u300C${c.down}\u300D\u7684\u4E0A\u4E00\u53E5\u662F\uFF1F` : `\u300C${c.up}\u300D\u7684\u4E0B\u4E00\u53E5\u662F\uFF1F`,
+        "\u53E4\u8BD7\u8865\u53E5",
+        ans,
+        this._shuffle(pool.filter((x) => x !== ans)).slice(0, 3),
+        "",
+        "\u53E4\u8BD7\u80CC\u8BF5"
+      );
+    }
+    if (t === "poemAuthor") {
+      const p = this._rand(C.poems);
+      const mode = this._rand(["author", "title", "dynasty"]);
+      if (mode === "author") {
+        const ds2 = this._shuffle([...new Set(C.poems.map((x) => x.author))].filter((x) => x !== p.author)).slice(0, 3);
+        return this._choice(`\u300C${p.couplets[0].join("\uFF0C")}\u2026\u2026\u300D\u7684\u4F5C\u8005\u662F\uFF1F`, "\u53E4\u8BD7\u4F5C\u8005", p.author, ds2, "", "\u53E4\u8BD7\u5E38\u8BC6");
+      }
+      if (mode === "title") {
+        const line = this._rand(p.couplets)[Math.random() < 0.5 ? 0 : 1];
+        const ds2 = this._shuffle([...new Set(C.poems.map((x) => "\u300A" + x.title + "\u300B"))].filter((x) => x !== "\u300A" + p.title + "\u300B")).slice(0, 3);
+        return this._choice(`\u300C${line}\u300D\u51FA\u81EA\u54EA\u9996\u8BD7\uFF1F`, "\u53E4\u8BD7\u51FA\u5904", "\u300A" + p.title + "\u300B", ds2, "", "\u53E4\u8BD7\u5E38\u8BC6");
+      }
+      const ds = ["\u5510", "\u5B8B", "\u5143", "\u660E", "\u6E05"].filter((x) => x !== p.dynasty).slice(0, 3);
+      return this._choice(`\u300A${p.title}\u300B\u7684\u4F5C\u8005${p.author}\u662F\uFF08\u3000\uFF09\u4EE3\u4EBA\uFF1F`, "\u53E4\u8BD7\u671D\u4EE3", p.dynasty, ds, "", "\u53E4\u8BD7\u5E38\u8BC6");
+    }
+    if (t === "polyphone") return fromPool(C.polyphones, "\u591A\u97F3\u5B57\u8FA8\u6790", "\u591A\u97F3\u5B57");
+    if (t === "confuse") {
+      return fromPool(C.confuse, "\u9009\u5B57\u586B\u7A7A", "\u5F62\u8FD1\u5B57", (it) => {
+        const m = it.q.match(/（(.+?)）/);
+        return m ? m[1].split(/\s*\/\s*/).filter((x) => x !== it.a) : [];
+      });
+    }
+    if (t === "synonym") return fromPool(C.synonyms, "\u8FD1\u4E49\u8BCD", "\u8FD1\u4E49\u8BCD");
+    if (t === "antonym") return fromPool(C.antonyms, "\u53CD\u4E49\u8BCD", "\u53CD\u4E49\u8BCD");
+    if (t === "idiom") return fromPool(C.idioms, "\u6210\u8BED\u8865\u5145", "\u6210\u8BED\u79EF\u7D2F");
+    if (t === "rhetoric") return fromPool(C.rhetoric, "\u4FEE\u8F9E\u5224\u65AD", "\u4FEE\u8F9E\u624B\u6CD5", () => this._shuffle(["\u6BD4\u55BB", "\u62DF\u4EBA", "\u6392\u6BD4", "\u5938\u5F20", "\u8BBE\u95EE", "\u53CD\u95EE", "\u53CD\u590D"]));
+    if (t === "conjunction") return fromPool(C.conjunctions, "\u5173\u8054\u8BCD\u642D\u914D", "\u5173\u8054\u8BCD", () => this._shuffle(["\u56E0\u4E3A\u2026\u2026\u6240\u4EE5\u2026\u2026", "\u867D\u7136\u2026\u2026\u4F46\u662F\u2026\u2026", "\u4E0D\u4F46\u2026\u2026\u800C\u4E14\u2026\u2026", "\u5982\u679C\u2026\u2026\u5C31\u2026\u2026", "\u53EA\u8981\u2026\u2026\u5C31\u2026\u2026", "\u65E0\u8BBA\u2026\u2026\u90FD\u2026\u2026", "\u65E2\u2026\u2026\u53C8\u2026\u2026", "\u4E0D\u662F\u2026\u2026\u800C\u662F\u2026\u2026"]));
+    if (t === "sentenceFix") return fromPool(C.sentenceFix, "\u75C5\u53E5\u4FEE\u6539", "\u75C5\u53E5\u8FA8\u6790");
+    if (t === "meaning") return fromPool(C.meanings, "\u5B57\u8BCD\u91CA\u4E49", "\u5B57\u8BCD\u7406\u89E3");
+    if (t === "collocation") return fromPool(C.collocations, "\u8BCD\u8BED\u642D\u914D", "\u8BCD\u8BED\u642D\u914D");
+    if (t === "accumulation") return fromPool(C.accumulation, "\u65E5\u79EF\u6708\u7D2F", "\u65E5\u79EF\u6708\u7D2F");
+    if (t === "literature") return fromPool(C.literature, "\u6587\u5B66\u5E38\u8BC6", "\u6587\u5B66\u5E38\u8BC6");
+    if (t === "pinyinWords") return fromPool(C.pinyinWords, "\u770B\u62FC\u97F3\u5199\u8BCD\u8BED", "\u770B\u62FC\u97F3\u5199\u8BCD\u8BED");
+    if (t === "sentenceRewrite") return fromPool(C.sentenceRewrite, "\u53E5\u5B50\u6539\u5199", "\u53E5\u5B50\u6539\u5199");
+    const art = this._rand(C.reading);
+    const item = this._rand(art.questions);
+    return this._choice(item.q, "\u9605\u8BFB\u7406\u89E3", item.a, item.ds, "", "\u9605\u8BFB\u7406\u89E3", `\u300A${art.title}\u300B
+${art.passage}`);
+  }
+  gen(subject, grade, kp) {
+    const s = subject || this.config.subject;
+    const g = grade || this.config.grade;
+    const make = () => s === "pinyin" ? this._genPinyin(g) : s === "english" ? this._genEnglish(g) : s === "chinese" ? this._genChinese(g) : this._genMath(g);
+    if (!kp) return make();
+    for (let i = 0; i < 60; i++) {
+      const q = make();
+      if (q.kp === kp) return q;
+    }
+    return make();
+  }
+  toChoice(q) {
+    if (!q.input) return q;
+    const ans = String(q.answer);
+    let ds = [];
+    const num = parseFloat(ans);
+    if (!isNaN(num)) {
+      let guard = 0;
+      while (ds.length < 3 && guard++ < 200) {
+        const d = num + this._ri(-10, 10);
+        if (d !== num && d >= 0 && !ds.includes(String(d))) ds.push(String(d));
+      }
+    } else if (/[\u4e00-\u9fa5]/.test(ans)) {
+      const pool = [];
+      for (const list of Object.values(BANKS.chinese)) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          if (typeof item.a === "string") pool.push(item.a);
+          else if (Array.isArray(item.couplets)) for (const pair of item.couplets) pool.push(...pair);
+        }
+      }
+      ds = this._shuffle(pool.filter((x) => x !== ans)).slice(0, 3);
+    } else {
+      const pool = BANKS.english.map((w) => w.en).filter((e) => e !== ans.toLowerCase());
+      ds = this._shuffle(pool).slice(0, 3);
+    }
+    return { ...q, input: false, options: this._shuffle([ans, ...ds]) };
+  }
+  genPair(subject, grade) {
+    const s = subject || this.config.subject;
+    const g = grade || this.config.grade;
+    const pick = () => {
+      for (let i = 0; i < 30; i++) {
+        const q = this.toChoice(this.gen(s, g));
+        if (!q.passage) return q;
+      }
+      return this.toChoice(this.gen(s, g));
+    };
+    return [pick(), pick()];
+  }
+  // ---------- 自定义题库 ----------
+  loadCustom() {
+    try {
+      const raw = SafeStore.get("pvzEduCustomBanks");
+      if (raw) this.custom = Object.assign(this.custom, JSON.parse(raw));
+    } catch (error) {
+      console.warn("\u81EA\u5B9A\u4E49\u9898\u5E93\u8BFB\u53D6\u5931\u8D25", error);
+    }
+    this.ready = localDB.ready.then(() => this._loadCustomFromDB());
+  }
+  async _loadCustomFromDB() {
+    try {
+      let data = await localDB.getKV("customBanks");
+      if (!data) {
+        const raw = SafeStore.get("pvzEduCustomBanks");
+        if (raw) {
+          data = JSON.parse(raw);
+          await localDB.setKV("customBanks", data);
+        }
+      }
+      if (data) {
+        this.custom = Object.assign({ pinyinChars: [], englishWords: [], mathQuestions: [], chineseQuestions: [] }, data);
+      }
+    } catch (error) {
+      console.warn("\u81EA\u5B9A\u4E49\u9898\u5E93(IndexedDB)\u8BFB\u53D6\u5931\u8D25", error);
+    }
+  }
+  saveCustom() {
+    const data = JSON.parse(JSON.stringify(this.custom));
+    SafeStore.set("pvzEduCustomBanks", JSON.stringify(data));
+    localDB.setKV("customBanks", data).catch((error) => console.warn("\u81EA\u5B9A\u4E49\u9898\u5E93\u5199\u5165\u5931\u8D25", error));
+  }
+  importBank(subject, data) {
+    let added = 0;
+    if (subject === "pinyin") {
+      if (!Array.isArray(data)) throw new Error("\u62FC\u97F3\u9898\u5E93\u5E94\u4E3A\u6570\u7EC4\uFF0C\u5143\u7D20\u683C\u5F0F {h:\u6C49\u5B57, p:\u62FC\u97F3}");
+      data.forEach((it) => {
+        if (it && it.h && it.p) {
+          this.custom.pinyinChars.push({ h: String(it.h), p: String(it.p) });
+          added++;
+        }
+      });
+    } else if (subject === "english") {
+      if (!Array.isArray(data)) throw new Error("\u82F1\u8BED\u9898\u5E93\u5E94\u4E3A\u6570\u7EC4\uFF0C\u5143\u7D20\u683C\u5F0F {en:\u82F1\u6587, zh:\u4E2D\u6587, grade:\u5E74\u7EA7}");
+      data.forEach((it) => {
+        if (it && it.en && it.zh) {
+          this.custom.englishWords.push({ en: String(it.en).trim().toLowerCase(), zh: String(it.zh), grade: Number(it.grade) || 3 });
+          added++;
+        }
+      });
+    } else if (subject === "math") {
+      if (!Array.isArray(data)) throw new Error("\u6570\u5B66\u9898\u5E93\u5E94\u4E3A\u6570\u7EC4\uFF0C\u5143\u7D20\u683C\u5F0F {q:\u9898\u76EE, a:\u7B54\u6848, kp:\u77E5\u8BC6\u70B9}");
+      data.forEach((it) => {
+        if (it && it.q && it.a !== void 0) {
+          this.custom.mathQuestions.push({ q: String(it.q), a: String(it.a), kp: it.kp || "\u81EA\u5B9A\u4E49" });
+          added++;
+        }
+      });
+    } else if (subject === "chinese") {
+      if (!Array.isArray(data)) throw new Error("\u8BED\u6587\u9898\u5E93\u5E94\u4E3A\u6570\u7EC4\uFF0C\u5143\u7D20\u683C\u5F0F {q:\u9898\u76EE, a:\u7B54\u6848, kp:\u77E5\u8BC6\u70B9, options?:\u9009\u9879\u6570\u7EC4, passage?:\u77ED\u6587}");
+      data.forEach((it) => {
+        if (it && it.q && it.a !== void 0) {
+          this.custom.chineseQuestions.push({
+            q: String(it.q),
+            a: String(it.a),
+            kp: it.kp || "\u81EA\u5B9A\u4E49",
+            options: Array.isArray(it.options) ? it.options.map(String) : void 0,
+            passage: it.passage ? String(it.passage) : void 0
+          });
+          added++;
+        }
+      });
+    } else throw new Error("\u79D1\u76EE\u5FC5\u987B\u662F pinyin / english / math / chinese");
+    this.saveCustom();
+    return added;
+  }
+  clearCustom(subject) {
+    if (subject === "pinyin") this.custom.pinyinChars = [];
+    if (subject === "english") this.custom.englishWords = [];
+    if (subject === "math") this.custom.mathQuestions = [];
+    if (subject === "chinese") this.custom.chineseQuestions = [];
+    this.saveCustom();
+  }
+  customCount() {
+    return { pinyin: this.custom.pinyinChars.length, english: this.custom.englishWords.length, math: this.custom.mathQuestions.length, chinese: this.custom.chineseQuestions.length };
+  }
+}
+const questionEngine = new QuestionEngine();
+class StatStore {
+  KEY = "pvzEduStats";
+  MASTERED_KEY = "wrongMastered";
+  _list = [];
+  _mastered = [];
+  _ready = null;
+  _initialized = false;
+  constructor() {
+    this.init();
+  }
+  init() {
+    if (this._initialized) return this._ready;
+    this._initialized = true;
+    this._ready = (async () => {
+      await localDB.ready;
+      let list = [];
+      try {
+        list = await localDB.loadStats();
+      } catch {
+        list = [];
+      }
+      if (localDB.usingIDB() && (!list || !list.length)) {
+        try {
+          const raw = SafeStore.get(this.KEY);
+          const legacy = raw ? JSON.parse(raw) || [] : [];
+          if (legacy.length) {
+            for (const r of legacy) await localDB.addStat(r);
+            SafeStore.remove(this.KEY);
+            list = legacy;
+          }
+        } catch (error) {
+          console.warn("\u65E7\u7248\u7EDF\u8BA1\u6570\u636E\u8FC1\u79FB\u5931\u8D25", error);
+        }
+      }
+      this._list = (Array.isArray(list) ? list : []).concat(this._list);
+      if (this._list.length > 5e3) this._list = this._list.slice(-5e3);
+      this._mastered = await localDB.getKV(this.MASTERED_KEY) || [];
+      return this;
+    })();
+    return this._ready;
+  }
+  whenReady() {
+    return this._ready || this.init();
+  }
+  record(q, correct, seconds, mode) {
+    try {
+      const r = {
+        kp: q.kp || "\u672A\u5206\u7C7B",
+        subject: questionEngine.config.subject,
+        grade: questionEngine.config.grade,
+        correct: !!correct,
+        t: Math.round((seconds || 0) * 10) / 10,
+        time: Date.now(),
+        mode: mode || "solo",
+        text: (q.text || "").slice(0, 60)
+      };
+      if (!correct) {
+        r.sub = q.sub;
+        r.options = q.options ?? null;
+        r.answer = q.answer;
+        r.tip = q.tip;
+        r.input = q.input;
+      }
+      this._list.push(r);
+      if (this._list.length > 5e3) this._list = this._list.slice(-5e3);
+      localDB.addStat(r).catch((error) => console.warn("\u7EDF\u8BA1\u5199\u5165\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u6E38\u620F\uFF09", error));
+    } catch (error) {
+      console.warn("\u7EDF\u8BA1\u8BB0\u5F55\u5931\u8D25\uFF08\u4E0D\u5F71\u54CD\u6E38\u620F\uFF09", error);
+    }
+  }
+  /** Recent unique wrong questions, newest first; mastered ones are excluded. */
+  wrongQuestions(limit = 50) {
+    const seen = /* @__PURE__ */ new Set();
+    const out = [];
+    for (let i = this._list.length - 1; i >= 0 && out.length < limit; i--) {
+      const r = this._list[i];
+      if (r.correct || !r.answer || this._mastered.includes(r.text)) continue;
+      if (seen.has(r.text)) continue;
+      seen.add(r.text);
+      out.push({ text: r.text, sub: r.sub || "", options: r.options ?? null, answer: r.answer, tip: r.tip || "", kp: r.kp, input: !!r.input });
+    }
+    return out;
+  }
+  masterWrong(text) {
+    const key = text.slice(0, 60);
+    if (this._mastered.includes(key)) return;
+    this._mastered.push(key);
+    localDB.setKV(this.MASTERED_KEY, this._mastered).catch((error) => console.warn("\u9519\u9898\u638C\u63E1\u6807\u8BB0\u5199\u5165\u5931\u8D25", error));
+  }
+  all() {
+    return this._list;
+  }
+  calc(arr) {
+    const total = arr.length;
+    const right = arr.filter((r) => r.correct).length;
+    const timeSum = arr.reduce((s, r) => s + (+r.t || 0), 0);
+    return {
+      total,
+      right,
+      acc: total ? Math.round(right / total * 100) : 0,
+      avgT: total ? Math.round(timeSum / total * 10) / 10 : 0
+    };
+  }
+  report() {
+    const all = this._list;
+    const overall = this.calc(all);
+    const byKp = {};
+    all.forEach((r) => {
+      const k = r.kp || "\u672A\u5206\u7C7B";
+      (byKp[k] = byKp[k] || []).push(r);
+    });
+    const kps = Object.entries(byKp).map(([kp, arr]) => ({ kp, ...this.calc(arr) })).sort((a, b) => a.acc - b.acc || b.total - a.total);
+    const weak = kps.filter((x) => x.total >= 3 && x.acc < 70).slice(0, 6);
+    const bySubject = {
+      pinyin: this.calc(all.filter((r) => r.subject === "pinyin")),
+      english: this.calc(all.filter((r) => r.subject === "english")),
+      math: this.calc(all.filter((r) => r.subject === "math")),
+      chinese: this.calc(all.filter((r) => r.subject === "chinese"))
+    };
+    const byMode = {
+      solo: this.calc(all.filter((r) => r.mode !== "battle")),
+      battle: this.calc(all.filter((r) => r.mode === "battle"))
+    };
+    const byGradeMap = {};
+    all.forEach((r) => {
+      if (r.grade) (byGradeMap[r.grade] = byGradeMap[r.grade] || []).push(r);
+    });
+    const grades = Object.keys(byGradeMap).map((g) => ({ grade: +g, ...this.calc(byGradeMap[Number(g)]) })).sort((a, b) => a.grade - b.grade);
+    const dayKey = (ts) => {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const now = /* @__PURE__ */ new Date();
+    const todayKey = dayKey(Date.now());
+    const today = this.calc(all.filter((r) => dayKey(r.time) === todayKey));
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const key = dayKey(d.getTime());
+      const c = this.calc(all.filter((r) => dayKey(r.time) === key));
+      days.push({ key, label: `${d.getMonth() + 1}/${d.getDate()}`, total: c.total, acc: c.acc });
+    }
+    let streakDays = 0;
+    for (let i = 0; i < 365; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      const has = all.some((r) => dayKey(r.time) === dayKey(d.getTime()));
+      if (has) streakDays++;
+      else if (i === 0) continue;
+      else break;
+    }
+    return {
+      ...overall,
+      today,
+      days,
+      bySubject,
+      byMode,
+      grades,
+      kps,
+      weak,
+      streakDays,
+      recent: all.slice(-30).reverse(),
+      storage: localDB.usingIDB() ? "IndexedDB" : "localStorage"
+    };
+  }
+  async clear() {
+    this._list = [];
+    this._mastered = [];
+    try {
+      SafeStore.remove(this.KEY);
+    } catch {
+    }
+    try {
+      await localDB.removeKV(this.MASTERED_KEY);
+    } catch {
+    }
+    try {
+      await localDB.clearStats();
+    } catch (error) {
+      console.warn("\u6E05\u7A7A\u7EDF\u8BA1\u6570\u636E\u5931\u8D25", error);
+    }
+  }
+}
+const statStore = new StatStore();
+export {
+  QuestionEngine,
+  StatStore,
+  questionEngine,
+  statStore
+};
