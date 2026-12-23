@@ -32,7 +32,7 @@ for (const volume of ['up', 'down']) {
     seen.add(mq.kp.split('·')[0]);
   }
   const expect = volume === 'down'
-    ? ['小数加减法', '小数乘法', '三角形与四边形', '认识方程']
+    ? ['小数加减法', '小数乘法', '三角形与四边形', '认识方程', '平均数', '观察物体']
     : ['大数', '线与角', '整数乘法', '运算律', '数量关系'];
   for (const kp of expect) assert.ok(seen.has(kp), `math grade4 ${volume} 应覆盖知识点「${kp}」，实际出过：${[...seen].join(',')}`);
 }

@@ -201,15 +201,13 @@ class QuestionEngine {
     }
     if (g === 4) {
       if (volume === "down" || Math.random() < 0.25) {
-        const t4 = this._rand(["decAdd", "decMul", "triQuad", "equation"]);
-        if (t4 === "decAdd") {
-          const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
-          const A = parseFloat(a), B = parseFloat(b);
-          return Math.random() < 0.5 ? this._input(`${a} + ${b} = ?`, "\u5C0F\u6570\u52A0\u6CD5", +(A + B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5") : this._input(`${Math.max(A, B)} \u2212 ${Math.min(A, B)} = ?`, "\u5C0F\u6570\u51CF\u6CD5", +Math.abs(A - B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
-        }
+        const t4 = this._rand(["decAdd", "decMul", "triQuad", "equation", "avg", "view"]);
+        if (t4 === "decAdd") return this._genDecimalAddSub();
         if (t4 === "decMul") return this._genDecimalMul();
         if (t4 === "triQuad") return this._genTriangleQuad();
-        return this._genEquation();
+        if (t4 === "equation") return this._genEquation();
+        if (t4 === "avg") return this._genAverage();
+        return this._genObservation();
       }
       const t2 = Math.random();
       if (t2 < 0.06) {
@@ -478,8 +476,30 @@ class QuestionEngine {
     return this._input(`\u7B2C\u4E00\u5C0F\u7EC4\u6458\u4E86 ${a} \u4E2A\u6843\u5B50\uFF0C\u7B2C\u4E8C\u5C0F\u7EC4\u6BD4\u7B2C\u4E00\u5C0F\u7EC4\u591A\u6458 ${b} \u4E2A\uFF0C\u4E24\u4E2A\u5C0F\u7EC4\u4E00\u5171\u6458\u4E86\u591A\u5C11\u4E2A\uFF1F`, "\u603B\u91CF\u4E0E\u5206\u91CF", a + (a + b), "", "\u6570\u91CF\u5173\u7CFB\xB7\u603B\u91CF\u4E0E\u5206\u91CF");
   }
   // ---------- 北师大版四年级下册 ----------
+  _genDecimalAddSub() {
+    const t = this._rand(["add", "sub", "compare", "mix"]);
+    if (t === "add") {
+      const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
+      const A = parseFloat(a), B = parseFloat(b);
+      return this._input(`${a} + ${b} = ?`, "\u5C0F\u6570\u52A0\u6CD5", +(A + B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
+    }
+    if (t === "sub") {
+      const a = (this._ri(10, 900) / 10).toFixed(1), b = (this._ri(10, 900) / 10).toFixed(1);
+      const A = parseFloat(a), B = parseFloat(b);
+      return this._input(`${Math.max(A, B)} \u2212 ${Math.min(A, B)} = ?`, "\u5C0F\u6570\u51CF\u6CD5", +Math.abs(A - B).toFixed(2), "", "\u5C0F\u6570\u52A0\u51CF\u6CD5");
+    }
+    if (t === "compare") {
+      let a = this._ri(11, 999) / 10, b = this._ri(11, 999) / 10;
+      while (b === a) b = this._ri(11, 999) / 10;
+      const ans = a > b ? ">" : "<";
+      return this._choice(`比大小：${+a.toFixed(1)} ○ ${+b.toFixed(1)}，○ 里应填什么？`, "小数比大小", ans, [">", "<", "="].filter((x) => x !== ans), "先比整数部分，再依次比十分位、百分位。", "小数加减法·比大小");
+    }
+    const A = this._ri(10, 400) / 10, B = this._ri(10, 400) / 10;
+    const C = this._ri(10, Math.floor((A + B) * 10) - 1) / 10;
+    return this._input(`${+A.toFixed(1)} + ${+B.toFixed(1)} − ${+C.toFixed(1)} = ?`, "小数加减混合", +(A + B - C).toFixed(1), "小数加减混合运算，注意小数点对齐。", "小数加减法·加减混合");
+  }
   _genDecimalMul() {
-    const t = this._rand(["int", "dec", "law"]);
+    const t = this._rand(["int", "dec", "law", "app"]);
     if (t === "int") {
       const a = (this._ri(11, 99) / 10).toFixed(1), b = this._ri(2, 9);
       return this._input(`${a} × ${b} = ?`, "小数乘整数", +(parseFloat(a) * b).toFixed(1), "", "小数乘法·小数乘整数");
@@ -488,15 +508,24 @@ class QuestionEngine {
       const a = this._ri(2, 9) / 10, b = this._ri(2, 9) / 10;
       return this._input(`${a} × ${b} = ?`, "小数乘小数", +(a * b).toFixed(2), "", "小数乘法·小数乘小数");
     }
+    if (t === "app") {
+      const it = this._rand([["钢笔", "支"], ["橡皮", "块"], ["笔记本", "本"], ["贴纸", "张"]]);
+      const p = this._ri(15, 98) / 10, n = this._ri(2, 9);
+      return this._input(`每${it[1]}${it[0]} ${+p.toFixed(1)} 元，买 ${n} ${it[1]}一共需要多少元？`, "小数乘法应用", +(p * n).toFixed(1), "总价 = 单价 × 数量。", "小数乘法·应用");
+    }
     const A = this._ri(11, 29), B = this._ri(2, 5), k = this._rand([10, 100]);
     const newA = k === 10 ? A : A * 10;
     return this._input(`已知 ${+(A / 10).toFixed(1)} × ${B} = ${+(A / 10 * B).toFixed(1)}，那么 ${newA} × ${B} = ?`, "积的变化规律", A * B * (k === 10 ? 1 : 10), "", "小数乘法·积的变化规律");
   }
   _genTriangleQuad() {
-    const t = this._rand(["angleSum", "classify", "quad", "sides"]);
+    const t = this._rand(["angleSum", "classify", "quad", "sides", "isoceles"]);
     if (t === "angleSum") {
       const a = this._ri(30, 80), b = this._ri(30, 170 - a);
       return this._input(`三角形中已知两个角分别是 ${a}° 和 ${b}°，第三个角是多少度？`, "三角形内角和", 180 - a - b, "三角形三个内角的和是 180°。", "三角形与四边形·内角和");
+    }
+    if (t === "isoceles") {
+      const apex = this._ri(2, 44) * 2;
+      return this._input(`一个等腰三角形的顶角是 ${apex}°，它的一个底角是多少度？`, "等腰三角形", (180 - apex) / 2, "等腰三角形两个底角相等，内角和 180°。", "三角形与四边形·等腰三角形");
     }
     if (t === "classify") {
       const items = [
@@ -525,9 +554,9 @@ class QuestionEngine {
     return this._choice(`三根小棒长度分别是 ${a} 厘米、${b} 厘米、${c} 厘米，能围成三角形吗？`, "三角形三边关系", ans, ["能", "不能"].filter((x) => x !== ans), "三角形任意两边之和大于第三边。", "三角形与四边形·三边关系");
   }
   _genEquation() {
-    const t = this._rand(["solve", "value", "expr", "judge"]);
+    const t = this._rand(["solve", "value", "expr", "judge", "guess"]);
     if (t === "solve") {
-      const kind = this._rand(["add", "sub", "mul"]);
+      const kind = this._rand(["add", "sub", "mul", "div"]);
       if (kind === "add") {
         const x = this._ri(5, 40), a = this._ri(5, 40);
         return this._input(`解方程：x + ${a} = ${x + a}，x = ?`, "解简单方程", x, "方程两边同时减去同一个数。", "认识方程·解方程");
@@ -535,6 +564,10 @@ class QuestionEngine {
       if (kind === "sub") {
         const x = this._ri(20, 60), a = this._ri(5, 19);
         return this._input(`解方程：x − ${a} = ${x - a}，x = ?`, "解简单方程", x, "", "认识方程·解方程");
+      }
+      if (kind === "div") {
+        const a = this._ri(2, 9), x = this._ri(4, 12) * a;
+        return this._input(`解方程：x ÷ ${a} = ${x / a}，x = ?`, "解简单方程", x, "方程两边同时乘同一个数。", "认识方程·解方程");
       }
       const x = this._ri(3, 12), a = this._ri(2, 9);
       return this._input(`解方程：${a} × x = ${a * x}，x = ?`, "解简单方程", x, "方程两边同时除以同一个数。", "认识方程·解方程");
@@ -552,8 +585,43 @@ class QuestionEngine {
       const it = this._rand(items);
       return this._choice(it.q, "用字母表示数量关系", it.a, it.d, "", "认识方程·用字母表示数");
     }
+    if (t === "guess") {
+      const x = this._ri(3, 15), a = this._ri(2, 9), b = this._ri(2, 15);
+      return this._input(`淘气心里想了一个数，把它乘 ${a} 再加 ${b} 正好等于 ${a * x + b}，这个数是多少？`, "等量关系", x, "先列方程：这个数 × a + b = 结果。", "认识方程·等量关系");
+    }
     const A = this._ri(4, 20), X = this._ri(3, 15);
     return this._choice("下面哪一个式子是方程？", "方程的意义", `x + ${A} = ${X + A}`, [`x + ${A}`, `${X} + ${A} = ${X + A}`, `x + ${A} > ${X + A}`], "含有未知数的等式叫方程。", "认识方程·方程的意义");
+  }
+  _genAverage() {
+    const t = this._rand(["avg", "total", "find"]);
+    if (t === "avg") {
+      for (let tries = 0; tries < 60; tries++) {
+        const n = this._ri(3, 5);
+        const nums = Array.from({ length: n }, () => this._ri(4, 20));
+        const total = nums.reduce((s, v) => s + v, 0);
+        if (total % n) continue;
+        return this._input(`小明 ${n} 次跳绳成绩分别是 ${nums.join("、")} 下，平均每次跳多少下？`, "求平均数", total / n, "平均数 = 总数 ÷ 个数。", "平均数·求平均数");
+      }
+    }
+    if (t === "total") {
+      const k = this._ri(6, 25), d = this._ri(3, 7);
+      return this._input(`小华平均每天看 ${k} 页书，看了 ${d} 天，一共看了多少页？`, "总数与平均数", k * d, "总数 = 平均数 × 个数。", "平均数·总数与平均数");
+    }
+    const n = this._ri(4, 6), k = this._ri(8, 20), x = this._ri(2, 10);
+    return this._input(`${n} 个数的平均数是 ${k}，其中 ${n - 1} 个数的和是 ${n * k - x}，剩下的那个数是多少？`, "由平均数求数", x, "先求出总数：平均数 × 个数。", "平均数·由平均数求数");
+  }
+  _genObservation() {
+    const cfgs = [
+      { desc: "3 个小正方体排成一横排", views: { front: 3, top: 3, side: 1 } },
+      { desc: "2 个小正方体竖着叠成一摞", views: { front: 2, top: 1, side: 2 } },
+      { desc: "6 个小正方体摆成两排，每排 3 个", views: { front: 3, top: 6, side: 2 } },
+      { desc: "4 个小正方体：下层横排 3 个，上层最左边再放 1 个", views: { front: 4, top: 3, side: 2 } }
+    ];
+    const c = this._rand(cfgs);
+    const view = this._rand(["front", "top", "side"]);
+    const name = { front: "正面", top: "上面", side: "侧面" }[view];
+    const ans = c.views[view];
+    return this._choice(`用小正方体搭立体图形：${c.desc}。从${name}看到几个小正方形？`, "观察物体", ans, [1, 2, 3, 4, 6].filter((x) => x !== ans), "", "观察物体·三视图");
   }
   // ==================== 语文（人教版统编，按 年级→册别 取题池） ====================
   _genChinese(grade, volume) {

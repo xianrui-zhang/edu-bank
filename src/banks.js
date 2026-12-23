@@ -940,6 +940,18 @@ const BANKS = {
         "unit": "认识方程"
       },
       {
+        "kp": "观察物体",
+        "grade": 4,
+        "volume": "down",
+        "unit": "观察物体"
+      },
+      {
+        "kp": "平均数",
+        "grade": 4,
+        "volume": "down",
+        "unit": "数据的表示和分析"
+      },
+      {
         "kp": "小数除法",
         "grade": 5,
         "volume": "up",
