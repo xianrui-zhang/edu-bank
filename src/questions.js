@@ -1115,37 +1115,194 @@ ${art.passage}`);
     }
     return make();
   }
+  // ---------- 选择题干扰项生成 ----------
+  /** 按答案的小数位格式化数值 */
+  _formatLikeAnswer(value, answerText) {
+    const text = String(answerText);
+    const dot = text.indexOf(".");
+    const digits = dot === -1 ? 0 : Math.min(text.length - dot - 1, 4);
+    return String(digits > 0 ? Number(value.toFixed(digits)) : Math.round(value));
+  }
+  /** 从题干中提取等号前的纯算术表达式（如 "25 × 3 × 4 = ?" → "25 × 3 × 4"） */
+  _extractMathExpression(text) {
+    const match = String(text || "").match(/([\d\s().+\-−×÷*/]+)\s*=\s*[?？]/);
+    if (!match) return "";
+    const expr = match[1].trim();
+    if (!/\d/.test(expr) || !/[+\-−×÷*/]/.test(expr)) return "";
+    return expr;
+  }
+  /** 计算纯四则表达式；leftToRight 为 true 时忽略运算优先级（模拟常见错算） */
+  _evalMathExpression(expr, leftToRight = false) {
+    const src = String(expr)
+      .replace(/\s+/g, "")
+      .replace(/[×*]/g, "*")
+      .replace(/÷/g, "/")
+      .replace(/[−–—]/g, "-");
+    let pos = 0;
+    const apply = (a, op, b) => {
+      if (op === "+") return a + b;
+      if (op === "-") return a - b;
+      if (op === "*") return a * b;
+      if (op === "/") return b === 0 ? NaN : a / b;
+      return NaN;
+    };
+    const parseAtom = () => {
+      if (src[pos] === "(") {
+        pos++;
+        const value = parseExpr();
+        if (src[pos] === ")") pos++;
+        return value;
+      }
+      const m = src.slice(pos).match(/^\d+(?:\.\d+)?/);
+      if (!m) return NaN;
+      pos += m[0].length;
+      return parseFloat(m[0]);
+    };
+    const parseExpr = () => {
+      if (leftToRight) {
+        let value = parseAtom();
+        while (pos < src.length && "+-*/".includes(src[pos])) {
+          const op = src[pos++];
+          const right = parseAtom();
+          value = apply(value, op, right);
+        }
+        return value;
+      }
+      const parseTerm = () => {
+        let value = parseAtom();
+        while (pos < src.length && (src[pos] === "*" || src[pos] === "/")) {
+          const op = src[pos++];
+          const right = parseAtom();
+          value = apply(value, op, right);
+        }
+        return value;
+      };
+      let value = parseTerm();
+      while (pos < src.length && (src[pos] === "+" || src[pos] === "-")) {
+        const op = src[pos++];
+        const right = parseTerm();
+        value = apply(value, op, right);
+      }
+      return value;
+    };
+    const result = parseExpr();
+    return pos < src.length ? NaN : result;
+  }
+  /** 构造常见的「算错」结果：符号看错、忽略运算顺序、去括号、只算一步 */
+  _buildWrongMathResults(expr) {
+    const text = String(expr).replace(/\s+/g, "");
+    const results = [];
+    const symbolSwaps = [
+      [/[×*]/, "+"],
+      [/\+/, "×"],
+      [/÷/, "×"],
+      [/[−\-]/, "+"],
+    ];
+    for (const [pattern, replacement] of symbolSwaps) {
+      if (!pattern.test(text)) continue;
+      results.push(this._evalMathExpression(text.replace(pattern, replacement)));
+    }
+    results.push(this._evalMathExpression(text, true));
+    if (/[()]/.test(text)) results.push(this._evalMathExpression(text.replace(/[()]/g, "")));
+    const firstStep = text.match(/^\(?(\d+(?:\.\d+)?)([+\-−×÷])(\d+(?:\.\d+)?)\)?/);
+    if (firstStep) results.push(this._evalMathExpression(`${firstStep[1]}${firstStep[2]}${firstStep[3]}`));
+    return results;
+  }
+  /** 数值题干扰项：优先常见错解，其次按数量级取合理比例，避免「答案 ±1」这种敷衍选项 */
+  _numericDistractors(q, answerText, num) {
+    const out = [];
+    const abs = Math.abs(num);
+    const minGap = abs >= 100 ? abs * 0.05 : abs >= 10 ? Math.max(2, abs * 0.08) : abs >= 1 ? 1 : Math.max(abs * 0.15, 0.01);
+    const push = (value) => {
+      if (typeof value !== "number" || !isFinite(value) || value < 0) return;
+      const text = this._formatLikeAnswer(value, answerText);
+      if (text === answerText || out.includes(text)) return;
+      const parsed = parseFloat(text);
+      if (!isFinite(parsed) || parsed < 0 || Math.abs(parsed - num) < minGap) return;
+      if (abs > 0 && (Math.abs(parsed) < abs * 0.2 || Math.abs(parsed) > abs * 5)) return;
+      out.push(text);
+    };
+    const expr = this._extractMathExpression(q.text);
+    if (expr) {
+      // 随机取 1~2 个典型错解，其余用不同量级的候选补足，避免每次选项组合完全一样
+      const wrongs = this._shuffle(this._buildWrongMathResults(expr));
+      for (const wrong of wrongs.slice(0, this._ri(1, 2))) {
+        push(wrong);
+        if (out.length >= 3) break;
+      }
+    }
+    for (const ratio of this._shuffle([2, 1.5, 0.5, 0.8, 1.2, 3, 0.25, 4, 10, 0.1])) {
+      if (out.length >= 3) break;
+      push(num * ratio);
+    }
+    let guard = 0;
+    while (out.length < 3 && guard++ < 300) push(num * (0.3 + Math.random() * 1.7));
+    while (out.length < 3) {
+      const d = num + this._ri(-10, 10);
+      if (d >= 0 && String(d) !== answerText && !out.includes(String(d))) out.push(String(d));
+    }
+    return out.slice(0, 3);
+  }
+  /** 分数题干扰项：改分子/分母，保证不重复且数值不和答案太接近 */
+  _fractionDistractors(answerText) {
+    const match = String(answerText).match(/^(\d+)\/(\d+)$/);
+    if (!match) return [];
+    const p = parseInt(match[1], 10);
+    const q = parseInt(match[2], 10);
+    const proper = p < q;
+    const out = [];
+    const values = [];
+    const push = (a, b) => {
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a <= 0 || b <= 0) return;
+      // 答案是真分数时，干扰项也保持真分数形式，避免出现 4/4 这类不规范的假分数选项
+      if (proper && a >= b) return;
+      const text = `${a}/${b}`;
+      if (text === answerText || out.includes(text)) return;
+      const value = a / b;
+      if (values.some((v) => Math.abs(v - value) < 1e-9)) return;
+      if (Math.abs(value - p / q) < 0.05 * Math.max(1, p / q)) return;
+      values.push(value);
+      out.push(text);
+    };
+    for (const [a, b] of [[p + 1, q], [p - 1, q], [p, q + 1], [p, q - 1], [p + 1, q + 1], [p * 2, q], [p, q * 2]]) push(a, b);
+    let guard = 0;
+    while (out.length < 3 && guard++ < 100) push(this._ri(1, 9), this._ri(2, 9));
+    return this._shuffle(out).slice(0, 3);
+  }
   toChoice(q) {
     if (!q.input) return q;
     const ans = String(q.answer);
     let ds = [];
-    const num = parseFloat(ans);
-    if (!isNaN(num)) {
-      let guard = 0;
-      while (ds.length < 3 && guard++ < 200) {
-        const d = num + this._ri(-10, 10);
-        if (d !== num && d >= 0 && !ds.includes(String(d))) ds.push(String(d));
-      }
-    } else if (/[\u4e00-\u9fa5]/.test(ans)) {
-      const pool = [];
-      for (const G of Object.values(BANKS.chinese.grades)) {
-        for (const sec of [G.up, G.down, G.common]) {
-          if (!sec) continue;
-          for (const list of Object.values(sec)) {
-            if (!Array.isArray(list)) continue;
-            for (const item of list) {
-              if (typeof item.a === "string") pool.push(item.a);
-              else if (Array.isArray(item.couplets)) for (const pair of item.couplets) pool.push(...pair);
+    if (/^\d+\/\d+$/.test(ans)) {
+      ds = this._fractionDistractors(ans);
+    } else {
+      const unitMatch = ans.match(/^(\d+(?:\.\d+)?)([^\d.\/%]+)$/);
+      const suffix = unitMatch ? unitMatch[2] : "";
+      const numericAnswer = unitMatch ? unitMatch[1] : ans;
+      const num = parseFloat(numericAnswer);
+      if (!isNaN(num)) {
+        ds = this._numericDistractors(q, numericAnswer, num).map((x) => `${x}${suffix}`);
+      } else if (/[\u4e00-\u9fa5]/.test(ans)) {
+        const pool = [];
+        for (const G of Object.values(BANKS.chinese.grades)) {
+          for (const sec of [G.up, G.down, G.common]) {
+            if (!sec) continue;
+            for (const list of Object.values(sec)) {
+              if (!Array.isArray(list)) continue;
+              for (const item of list) {
+                if (typeof item.a === "string") pool.push(item.a);
+                else if (Array.isArray(item.couplets)) for (const pair of item.couplets) pool.push(...pair);
+              }
             }
           }
         }
+        ds = this._shuffle(pool.filter((x) => x !== ans)).slice(0, 3);
+      } else {
+        const pool = Object.values(BANKS.english.words).flatMap((v) => [...v.up, ...v.down]).map((w) => w.en).filter((e) => e !== ans.toLowerCase());
+        ds = this._shuffle(pool).slice(0, 3);
       }
-      ds = this._shuffle(pool.filter((x) => x !== ans)).slice(0, 3);
-    } else {
-      const pool = Object.values(BANKS.english.words).flatMap((v) => [...v.up, ...v.down]).map((w) => w.en).filter((e) => e !== ans.toLowerCase());
-      ds = this._shuffle(pool).slice(0, 3);
     }
-    return { ...q, input: false, options: this._shuffle([ans, ...ds]) };
+    return { ...q, input: false, options: this._shuffle([...new Set([ans, ...ds])]) };
   }
   genPair(subject, grade, volume) {
     const s = subject || this.config.subject;
