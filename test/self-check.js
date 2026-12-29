@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { QuestionEngine, statStore, BANKS } from '../src/index.js';
+import { QuestionEngine, statStore, localDB, BANKS } from '../src/index.js';
 
 const engine = new QuestionEngine();
 
@@ -16,6 +16,27 @@ await statStore.whenReady();
 const q = engine.gen('math', 4);
 statStore.record(q, false, 5, 'solo');
 assert.ok(statStore.wrongQuestions().some(w => w.text === q.text), '答错的题应进错题本');
+
+{
+  const originalAddStat = localDB.addStat;
+  const persisted = [];
+  const options = new Proxy(['2', '3'], {});
+  const reactiveQuestion = new Proxy({ ...q, text: '1 + 1 = ?', answer: '2', options }, {});
+  localDB.addStat = async record => { persisted.push(structuredClone(record)); };
+  try {
+    statStore.record(reactiveQuestion, false, 4, 'solo');
+    statStore.record(reactiveQuestion, true, 3, 'solo');
+    statStore.record(reactiveQuestion, false, 45, 'timeout');
+    await Promise.resolve();
+    assert.equal(persisted.length, 3, '响应式题目的答对、答错和超时记录均应可持久化');
+    assert.deepEqual(persisted[0].options, ['2', '3']);
+    assert.equal(persisted[2].mode, 'timeout');
+    options[0] = 'changed';
+    assert.equal(persisted[0].options[0], '2', '历史记录不能随题目选项变化');
+  } finally {
+    localDB.addStat = originalAddStat;
+  }
+}
 
 // 运算律等细分题型可用 kp 过滤
 const kpq = engine.gen('math', 4, '四则混合运算');

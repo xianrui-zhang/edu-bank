@@ -1464,7 +1464,7 @@ class StatStore {
       };
       if (!correct) {
         r.sub = q.sub;
-        r.options = q.options ?? null;
+        r.options = Array.isArray(q.options) ? Array.from(q.options) : null;
         r.answer = q.answer;
         r.tip = q.tip;
         r.input = q.input;
