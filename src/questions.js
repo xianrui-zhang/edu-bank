@@ -351,19 +351,9 @@ class QuestionEngine {
         return this._genObservation();
       }
       const t2 = Math.random();
-      if (t2 < 0.06) {
-        const a = this._ri(2, 15), b = this._ri(2, 15), c = this._ri(2, 6);
-        return this._input(`(${a} + ${b}) \xD7 ${c} = ?`, "\u5E26\u62EC\u53F7\u6DF7\u5408\u8FD0\u7B97", (a + b) * c, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
-      }
-      if (t2 < 0.12) {
-        const d = this._ri(2, 6), c = d * this._ri(2, 6), a = this._ri(3, 9), b = this._ri(3, 9);
-        return this._input(`${a} \xD7 ${b} \u2212 ${c} \xF7 ${d} = ?`, "\u4E58\u9664\u6DF7\u5408\u8FD0\u7B97", a * b - c / d, BANKS.math.koujue.yunsuan, "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97");
-      }
-      if (t2 < 0.16) {
-        const p = this._ri(2, 6), q = this._ri(2, 6);
-        return this._input(`\u679C\u56ED\u91CC\u6709 ${p} \u68F5\u6843\u6811\uFF0C\u68A8\u6811\u7684\u68F5\u6570\u662F\u6843\u6811\u7684 ${q} \u500D\uFF0C\u68A8\u6811\u6709\u591A\u5C11\u68F5\uFF1F`, "\u500D\u6570\u5E94\u7528\u9898", p * q, "", "\u7B80\u5355\u5E94\u7528\u9898");
-      }
-      if (t2 < 0.4) return this._genOpLaws();
+      if (t2 < 0.12) return this._genFourMix(volume);
+      if (t2 < 0.24) return this._genWordMultiStep();
+      if (t2 < 0.42) return this._genOpLaws();
       if (t2 < 0.58) return this._genBigNumbers();
       if (t2 < 0.72) return this._genAngles();
       if (t2 < 0.84) return this._genMul2();
@@ -455,7 +445,7 @@ class QuestionEngine {
     return this._input(`\u4E00\u8F86\u6C7D\u8F66\u6BCF\u5C0F\u65F6\u884C\u9A76 ${v} \u5343\u7C73\uFF0C\u884C\u9A76\u4E86 ${h} \u5C0F\u65F6\uFF0C\u4E00\u5171\u884C\u9A76\u591A\u5C11\u5343\u7C73\uFF1F`, "\u884C\u7A0B\u5E94\u7528\u9898", v * h, "", "\u7B80\u5355\u5E94\u7528\u9898");
   }
   _genOpLaws() {
-    const t = this._rand(["addNice", "mulNice", "distributive", "minusNice", "lawName", "fillBlank"]);
+    const t = this._rand(["addNice", "mulNice", "distributive", "distributiveSub", "minusNice", "divNice", "mulSplit", "lawName", "fillBlank"]);
     if (t === "addNice") {
       const p = this._ri(11, 88), q = 100 - p, c2 = this._ri(11, 89);
       return this._input(`${p} + ${c2} + ${q} = ?`, "\u52A0\u6CD5\u7B80\u4FBF\u8BA1\u7B97", 100 + c2, "", "\u8FD0\u7B97\u5F8B\xB7\u52A0\u6CD5");
@@ -470,9 +460,22 @@ class QuestionEngine {
       const a2 = this._ri(11, 89), b = 100 - a2;
       return this._input(`${a2} \xD7 ${c2} + ${b} \xD7 ${c2} = ?`, "\u4E58\u6CD5\u5206\u914D\u5F8B\u7B80\u4FBF\u8BA1\u7B97", 100 * c2, "", "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5\u5206\u914D\u5F8B");
     }
+    if (t === "distributiveSub") {
+      const c2 = this._rand([12, 15, 25, 35, 45]);
+      const big = this._ri(60, 99), diff = this._ri(11, big - 10), small = big - diff;
+      return this._input(`${big} \xD7 ${c2} \u2212 ${small} \xD7 ${c2} = ?`, "\u4E58\u6CD5\u5206\u914D\u5F8B\u7B80\u4FBF\u8BA1\u7B97", diff * c2, `\u63D0\u53D6\u516C\u56E0\u6570 ${c2}\uFF0C\u5148\u7B97 ${big} \u2212 ${small}\u3002`, "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5\u5206\u914D\u5F8B");
+    }
     if (t === "minusNice") {
       const b = this._ri(11, 89), c2 = 100 - b, a2 = this._ri(150, 500);
       return this._input(`${a2} \u2212 ${b} \u2212 ${c2} = ?`, "\u8FDE\u51CF\u7B80\u4FBF\u8BA1\u7B97", a2 - 100, "", "\u8FD0\u7B97\u5F8B\xB7\u51CF\u6CD5\u6027\u8D28");
+    }
+    if (t === "divNice") {
+      const b = this._ri(2, 9), c2 = this._ri(2, 9), q = this._ri(5, 25);
+      return this._input(`${b * c2 * q} \xF7 ${b} \xF7 ${c2} = ?`, "\u8FDE\u9664\u7B80\u4FBF\u8BA1\u7B97", q, "\u8FDE\u7EE7\u9664\u4EE5\u4E24\u4E2A\u6570\uFF0C\u76F8\u5F53\u4E8E\u9664\u4EE5\u5B83\u4EEC\u7684\u79EF\u3002", "\u8FD0\u7B97\u5F8B\xB7\u9664\u6CD5\u6027\u8D28");
+    }
+    if (t === "mulSplit") {
+      const p = this._ri(12, 48), base = this._rand([10, 100]), n = base === 10 ? this._ri(9, 99) : this._ri(11, 99);
+      return this._input(`${p} \xD7 ${n} = ?`, "\u4E24\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570", p * n, `\u53EF\u4EE5\u628A ${n} \u62C6\u6210\u6574\u5341\u548C\u4E2A\u4F4D\u518D\u5206\u522B\u76F8\u4E58\u3002`, "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5\u5206\u914D\u5F8B");
     }
     if (t === "lawName") {
       const laws = [
@@ -508,20 +511,31 @@ class QuestionEngine {
     return this._input(`\u6839\u636E\u4E58\u6CD5\u5206\u914D\u5F8B\uFF1A${a} \xD7 (${c} + ${d}) = ${a} \xD7 ${c} + ${a} \xD7 ( )\uFF0C( )\u91CC\u5E94\u586B\u51E0\uFF1F`, "\u8FD0\u7B97\u5F8B\u586B\u7A7A", d, "", "\u8FD0\u7B97\u5F8B\xB7\u4E58\u6CD5\u5206\u914D\u5F8B");
   }
   _genBigNumbers() {
-    const t = this._rand(["wan", "yi", "round", "compare", "compose"]);
-    if (t === "wan") {
-      const w = this._ri(11, 999);
-      return this._input(`${w * 1e4} \u6539\u5199\u6210\u7528\u300C\u4E07\u300D\u4F5C\u5355\u4F4D\u7684\u6570\u662F ( ) \u4E07\u3002`, "\u5927\u6570\u6539\u5199", w, "", "\u5927\u6570\xB7\u6539\u5199");
-    }
-    if (t === "yi") {
-      const y = this._ri(11, 99);
-      return this._input(`${y * 1e8} \u6539\u5199\u6210\u7528\u300C\u4EBF\u300D\u4F5C\u5355\u4F4D\u7684\u6570\u662F ( ) \u4EBF\u3002`, "\u5927\u6570\u6539\u5199", y, "", "\u5927\u6570\xB7\u6539\u5199");
+    const t = this._rand(["rewrite", "round", "roundRange", "digitValue", "compare", "compose"]);
+    if (t === "rewrite") {
+      const isYi = Math.random() < 0.5;
+      const unit = isYi ? 1e8 : 1e4, label = isYi ? "\u4EBF" : "\u4E07";
+      const w = isYi ? this._ri(11, 99) : this._ri(11, 999);
+      const tail = this._ri(1, unit / 10 - 1);
+      return this._input(`${w * unit + tail} \u6539\u5199\u6210\u7528\u300C${label}\u300D\u4F5C\u5355\u4F4D\u7684\u6570\u662F ( ) ${label}\u3002`, "\u5927\u6570\u6539\u5199", w, "\u53EA\u5C06\u4E07\u4F4D\u6216\u4EBF\u4F4D\u540E\u9762\u7684\u5C3E\u6570\u7701\u7565\uFF0C\u4E0D\u56DB\u820D\u4E94\u5165\u3002", "\u5927\u6570\xB7\u6539\u5199");
     }
     if (t === "round") {
       const base = this._ri(11, 98), extra = this._ri(1, 9999);
       const num = base * 1e4 + extra;
       const ans = extra >= 5e3 ? base + 1 : base;
-      return this._input(`${num} \u56DB\u820D\u4E94\u5165\u5230\u4E07\u4F4D\u7EA6\u662F ( ) \u4E07\u3002`, "\u6C42\u8FD1\u4F3C\u6570", ans, "", "\u5927\u6570\xB7\u8FD1\u4F3C\u6570");
+      return this._input(`${num} \u56DB\u820D\u4E94\u5165\u5230\u4E07\u4F4D\u7EA6\u662F ( ) \u4E07\u3002`, "\u6C42\u8FD1\u4F3C\u6570", ans, "\u770B\u5343\u4F4D\u4E0A\u7684\u6570\u5B57\u51B3\u5B9A\u56DB\u820D\u4E94\u5165\u3002", "\u5927\u6570\xB7\u8FD1\u4F3C\u6570");
+    }
+    if (t === "roundRange") {
+      const approx = this._ri(12, 98), min = (approx - 1) * 1e4 + 5000, max = approx * 1e4 + 4999;
+      const askMax = Math.random() < 0.5;
+      return this._input(`\u4E00\u4E2A\u6574\u6570\u56DB\u820D\u4E94\u5165\u5230\u4E07\u4F4D\u7EA6\u662F ${approx} \u4E07\uFF0C\u8FD9\u4E2A\u6570${askMax ? "\u6700\u5927" : "\u6700\u5C0F"}\u662F\u591A\u5C11\uFF1F`, "\u8FD1\u4F3C\u6570\u8303\u56F4", askMax ? max : min, `\u6700\u5C0F\u662F ${min}\uFF0C\u6700\u5927\u662F ${max}\u3002`, "\u5927\u6570\xB7\u8FD1\u4F3C\u6570");
+    }
+    if (t === "digitValue") {
+      const places = [[1e8, "\u4EBF"], [1e7, "\u5343\u4E07"], [1e6, "\u767E\u4E07"], [1e5, "\u5341\u4E07"], [1e4, "\u4E07"], [1e3, "\u5343"], [100, "\u767E"]];
+      const [v, name] = this._rand(places);
+      const d = this._ri(2, 9);
+      const num = d * v + this._ri(0, v / 10 - 1);
+      return this._input(`\u5728 ${num} \u4E2D\uFF0C\u6570\u5B57 ${d} \u5728${name}\u4F4D\u4E0A\uFF0C\u5B83\u8868\u793A\u591A\u5C11\uFF1F`, "\u6570\u4F4D\u4E0E\u8BA1\u6570\u5355\u4F4D", d * v, "\u6570\u5B57\u6240\u5728\u6570\u4F4D\u7684\u8BA1\u6570\u5355\u4F4D\u4E58\u4EE5\u8BE5\u6570\u5B57\u3002", "\u5927\u6570\xB7\u6570\u4F4D");
     }
     if (t === "compare") {
       let a = this._ri(100, 999) * 1e4 + this._ri(0, 9999);
@@ -562,7 +576,7 @@ class QuestionEngine {
     return this._choice(`\u4E00\u4E2A\u6570\u7531 ${desc} \u7EC4\u6210\uFF0C\u8FD9\u4E2A\u6570\u662F\uFF1F`, "\u6570\u7684\u7EC4\u6210", correct, [...wrong], "", "\u5927\u6570\xB7\u6570\u7684\u7EC4\u6210");
   }
   _genAngles() {
-    const t = this._rand(["complement", "classify", "triangle", "concept"]);
+    const t = this._rand(["complement", "clock", "angleSum", "triangle", "classify", "concept"]);
     if (t === "complement") {
       const kind = this._rand(["right", "straight", "round"]);
       if (kind === "right") {
@@ -587,6 +601,18 @@ class QuestionEngine {
       const [name, deg] = this._rand(kinds);
       const ds = this._shuffle(["\u9510\u89D2", "\u76F4\u89D2", "\u949D\u89D2", "\u5E73\u89D2", "\u5468\u89D2"].filter((x) => x !== name)).slice(0, 3);
       return this._choice(`\u4E00\u4E2A ${deg}\xB0 \u7684\u89D2\u662F\u4EC0\u4E48\u89D2\uFF1F`, "\u89D2\u7684\u5206\u7C7B", name, ds, "", "\u7EBF\u4E0E\u89D2\xB7\u89D2\u7684\u5206\u7C7B");
+    }
+    if (t === "clock") {
+      const h = this._ri(1, 11), m = this._rand([0, 30]);
+      const hourDeg = (h % 12) * 30 + m * 0.5, minDeg = m * 6;
+      const diff = Math.abs(hourDeg - minDeg);
+      const ans = Math.min(diff, 360 - diff);
+      const time = `${h}\u65F6${m ? m + "\u5206" : "\u6574"}`;
+      return this._input(`\u949F\u9762\u4E0A ${time}\uFF0C\u65F6\u9488\u548C\u5206\u9488\u7684\u5939\u89D2\u662F\u591A\u5C11\u5EA6\uFF1F`, "\u949F\u9762\u89D2", ans, "\u949F\u9762\u4E00\u5927\u683C\u662F 30\xB0\uFF0C\u5206\u9488\u6BCF\u5206\u949F\u8D70 6\xB0\u3001\u65F6\u9488\u6BCF\u5206\u949F\u8D70 0.5\xB0\u3002", "\u7EBF\u4E0E\u89D2\xB7\u949F\u9762\u89D2");
+    }
+    if (t === "angleSum") {
+      const a = this._ri(20, 70), b = this._ri(20, 160 - a), rest = 180 - a - b;
+      return this._input(`\u5E73\u89D2\u88AB\u5206\u6210\u4E09\u4E2A\u89D2\uFF0C\u5176\u4E2D\u4E24\u4E2A\u5206\u522B\u662F ${a}\xB0 \u548C ${b}\xB0\uFF0C\u7B2C\u4E09\u4E2A\u89D2\u662F\u591A\u5C11\u5EA6\uFF1F`, "\u5E73\u89D2\u89D2\u5EA6\u5173\u7CFB", rest, "\u5E73\u89D2\u662F 180\xB0\uFF0C\u51CF\u53BB\u5DF2\u77E5\u7684\u4E24\u4E2A\u89D2\u3002", "\u7EBF\u4E0E\u89D2\xB7\u89D2\u5EA6\u8BA1\u7B97");
     }
     if (t === "triangle") {
       const pairs = [[30, 45], [45, 60], [45, 90], [30, 90], [60, 90], [90, 90]];
@@ -624,21 +650,32 @@ class QuestionEngine {
     return this._choice(item.q, "\u7EBF\u7684\u8BA4\u8BC6", item.a, item.d, "", "\u7EBF\u4E0E\u89D2\xB7\u6982\u5FF5");
   }
   _genMul2() {
-    const t = this._rand(["mul3x2", "change", "estimate", "pattern"]);
+    const t = this._rand(["mul3x2", "mul3x2", "change", "changeBoth", "zeroEnd", "estimate", "pattern"]);
     if (t === "mul3x2") {
       const a = this._ri(101, 999), b = this._ri(11, 99);
-      return this._input(`${a} \xD7 ${b} = ?`, "\u4E09\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570", a * b, "", "\u6574\u6570\u4E58\u6CD5\xB7\u4E09\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570");
+      return this._input(`${a} \xD7 ${b} = ?`, "\u4E09\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570", a * b, "\u5148\u7528\u4E24\u4F4D\u6570\u4E2A\u4F4D\u4E0A\u7684\u6570\u53BB\u4E58\uFF0C\u518D\u7528\u5341\u4F4D\u4E0A\u7684\u6570\u53BB\u4E58\uFF0C\u6CE8\u610F\u5BF9\u9F50\u3002", "\u6574\u6570\u4E58\u6CD5\xB7\u4E09\u4F4D\u6570\u4E58\u4E24\u4F4D\u6570");
     }
     if (t === "change") {
       const a = this._ri(12, 49), b = this._ri(11, 49), k = this._rand([2, 3, 4, 5, 10]);
-      return this._input(`\u5DF2\u77E5 ${a} \xD7 ${b} = ${a * b}\uFF0C\u90A3\u4E48 ${a * k} \xD7 ${b} = ?`, "\u79EF\u7684\u53D8\u5316\u89C4\u5F8B", a * b * k, "", "\u6574\u6570\u4E58\u6CD5\xB7\u79EF\u7684\u53D8\u5316\u89C4\u5F8B");
+      return this._input(`\u5DF2\u77E5 ${a} \xD7 ${b} = ${a * b}\uFF0C\u90A3\u4E48 ${a * k} \xD7 ${b} = ?`, "\u79EF\u7684\u53D8\u5316\u89C4\u5F8B", a * b * k, "\u4E00\u4E2A\u56E0\u6570\u4E58 k\uFF0C\u53E6\u4E00\u4E2A\u4E0D\u53D8\uFF0C\u79EF\u4E5F\u4E58 k\u3002", "\u6574\u6570\u4E58\u6CD5\xB7\u79EF\u7684\u53D8\u5316\u89C4\u5F8B");
+    }
+    if (t === "changeBoth") {
+      const a = this._ri(12, 40), b = this._ri(12, 40), k = this._rand([2, 3, 4, 5]);
+      return this._input(`\u5DF2\u77E5 ${a} \xD7 ${b} = ${a * b}\uFF0C\u90A3\u4E48 ${a * k} \xD7 ${b * k} = ?`, "\u79EF\u7684\u53D8\u5316\u89C4\u5F8B", a * b * k * k, `\u4E24\u4E2A\u56E0\u6570\u90FD\u4E58 ${k}\uFF0C\u79EF\u5C31\u4E58 ${k * k}\u3002`, "\u6574\u6570\u4E58\u6CD5\xB7\u79EF\u7684\u53D8\u5316\u89C4\u5F8B");
+    }
+    if (t === "zeroEnd") {
+      const a = this._ri(12, 89) * 10, b = this._ri(11, 89) * 10;
+      return this._input(`${a} \xD7 ${b} = ?`, "\u672B\u5C3E\u6709 0 \u7684\u4E58\u6CD5", a * b, `\u5148\u7B97 ${a / 10} \xD7 ${b / 10}\uFF0C\u518D\u5728\u79EF\u540E\u9762\u8865\u4E24\u4E2A 0\u3002`, "\u6574\u6570\u4E58\u6CD5\xB7\u672B\u5C3E\u6709 0 \u7684\u4E58\u6CD5");
     }
     if (t === "estimate") {
-      const a = this._ri(2, 9) * 100 + this._ri(-3, 3);
-      const b = this._ri(2, 9) * 10 + this._ri(-2, 2);
-      const ans = Math.round(a / 100) * 100 * (Math.round(b / 10) * 10);
-      const ds = [ans * 10, Math.round(ans / 10), ans * 100].filter((x) => x !== ans);
-      return this._choice(`\u4F30\u7B97\uFF1A${a} \xD7 ${b} \u7684\u79EF\u5927\u7EA6\u662F\uFF1F`, "\u4E58\u6CD5\u4F30\u7B97", ans, ds.slice(0, 3), "", "\u6574\u6570\u4E58\u6CD5\xB7\u4F30\u7B97");
+      const a = this._ri(2, 9) * 100 + this._ri(-40, 40);
+      const b = this._ri(2, 9) * 10 + this._ri(-4, 4);
+      const ra = Math.round(a / 100) * 100, rb = Math.round(b / 10) * 10;
+      const ans = ra * rb;
+      const ds = [ra * (rb + 10), (ra + 100) * rb, ra * (rb - 10), (ra - 100) * rb]
+        .map((x) => Math.round(x / 100) * 100)
+        .filter((x) => x !== ans && x > 0);
+      return this._choice(`\u4F30\u7B97\uFF1A${a} \xD7 ${b} \u7684\u79EF\u5927\u7EA6\u662F\uFF1F`, "\u4E58\u6CD5\u4F30\u7B97", ans, [...new Set(ds)].slice(0, 3), `\u628A ${a} \u770B\u6210 ${ra}\uFF0C${b} \u770B\u6210 ${rb}\u3002`, "\u6574\u6570\u4E58\u6CD5\xB7\u4F30\u7B97");
     }
     const pats = [
       ["11 \xD7 11 = 121\uFF0C111 \xD7 111 = 12321", "1111 \xD7 1111", 1111 * 1111],
@@ -687,6 +724,56 @@ class QuestionEngine {
     }
     const a = this._ri(12, 60), b = this._ri(5, 40);
     return this._input(`\u7B2C\u4E00\u5C0F\u7EC4\u6458\u4E86 ${a} \u4E2A\u6843\u5B50\uFF0C\u7B2C\u4E8C\u5C0F\u7EC4\u6BD4\u7B2C\u4E00\u5C0F\u7EC4\u591A\u6458 ${b} \u4E2A\uFF0C\u4E24\u4E2A\u5C0F\u7EC4\u4E00\u5171\u6458\u4E86\u591A\u5C11\u4E2A\uFF1F`, "\u603B\u91CF\u4E0E\u5206\u91CF", a + (a + b), "", "\u6570\u91CF\u5173\u7CFB\xB7\u603B\u91CF\u4E0E\u5206\u91CF");
+  }
+  // ---------- 四年级上册：四则混合与两步应用 ----------
+  _genFourMix(volume) {
+    const kp = volume === "up" ? "\u8FD0\u7B97\u5F8B\u00B7\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97" : "\u56DB\u5219\u6DF7\u5408\u8FD0\u7B97";
+    const t = this._ri(0, 4);
+    const tip = BANKS.math.koujue.yunsuan;
+    if (t === 0) {
+      const a = this._ri(12, 48), b = this._ri(12, 48), c = this._ri(3, 12);
+      return this._input(`(${a} + ${b}) \xD7 ${c} = ?`, "\u5E26\u62EC\u53F7\u6DF7\u5408\u8FD0\u7B97", (a + b) * c, tip, kp);
+    }
+    if (t === 1) {
+      const b = this._ri(12, 40), a = b + this._ri(3, 20), c = this._ri(3, 12);
+      return this._input(`(${a} \u2212 ${b}) \xD7 ${c} = ?`, "\u5E26\u62EC\u53F7\u6DF7\u5408\u8FD0\u7B97", (a - b) * c, tip, kp);
+    }
+    if (t === 2) {
+      const a = this._ri(12, 40), b = this._ri(3, 12), c = this._ri(12, 40), d = this._ri(3, 12);
+      return this._input(`${a} \xD7 ${b} + ${c} \xD7 ${d} = ?`, "\u4E24\u7EA7\u6DF7\u5408\u8FD0\u7B97", a * b + c * d, tip, kp);
+    }
+    if (t === 3) {
+      const d = this._ri(3, 9), q = this._ri(4, 20), c = d * q, a = this._ri(12, 40), b = this._ri(3, 12);
+      return this._input(`${a} \xD7 ${b} \u2212 ${c} \xF7 ${d} = ?`, "\u4E58\u9664\u6DF7\u5408\u8FD0\u7B97", a * b - q, tip, kp);
+    }
+    const a = this._ri(20, 60), b = this._ri(3, 12), c = this._ri(10, a * b - 10);
+    return this._input(`${a} \xD7 ${b} \u2212 ${c} = ?`, "\u4E58\u51CF\u6DF7\u5408\u8FD0\u7B97", a * b - c, tip, kp);
+  }
+  _genWordMultiStep() {
+    const kp = "\u7B80\u5355\u5E94\u7528\u9898\u00B7\u4E24\u6B65\u5E94\u7528";
+    const t = this._ri(0, 5);
+    if (t === 0) {
+      const per = this._ri(12, 30), boxes = this._ri(3, 8), more = this._ri(2, 6);
+      return this._input(`\u6BCF\u76D2\u88C5 ${per} \u652F\u94A5\u7B14\uFF0C\u4E70\u4E86 ${boxes} \u76D2\uFF0C\u53C8\u5355\u72EC\u4E70\u4E86 ${more} \u652F\uFF0C\u4E00\u5171\u6709\u591A\u5C11\u652F\u94A5\u7B14\uFF1F`, "\u4E24\u6B65\u5E94\u7528\u9898", per * boxes + more, `\u5148\u7B97 ${boxes} \u76D2\u6709\u591A\u5C11\u652F\uFF0C\u518D\u52A0\u4E0A\u5355\u72EC\u4E70\u7684\u3002`, kp);
+    }
+    if (t === 1) {
+      const price = this._ri(12, 45), n = this._ri(3, 8), pay = price * n + this._ri(10, 90);
+      return this._input(`\u6BCF\u4E2A\u4E66\u5305 ${price} \u5143\uFF0C\u4E70 ${n} \u4E2A\u4E66\u5305\u4ED8\u4E86 ${pay} \u5143\uFF0C\u5E94\u627E\u56DE\u591A\u5C11\u5143\uFF1F`, "\u4E24\u6B65\u5E94\u7528\u9898", pay - price * n, "\u5148\u7B97\u603B\u4EF7\uFF0C\u518D\u7528\u4ED8\u7684\u94B1\u51CF\u603B\u4EF7\u3002", kp);
+    }
+    if (t === 2) {
+      const base = this._ri(12, 40), times = this._ri(2, 5);
+      return this._input(`\u679C\u56ED\u91CC\u6709 ${base} \u68F5\u6843\u6811\uFF0C\u68A8\u6811\u7684\u68F5\u6570\u662F\u6843\u6811\u7684 ${times} \u500D\uFF0C\u4E24\u79CD\u6811\u4E00\u5171\u6709\u591A\u5C11\u68F5\uFF1F`, "\u500D\u6570\u4E24\u6B65\u5E94\u7528\u9898", base + base * times, "\u5148\u7B97\u68A8\u6811\u7684\u68F5\u6570\uFF0C\u518D\u52A0\u4E0A\u6843\u6811\u3002", kp);
+    }
+    if (t === 3) {
+      const v1 = this._ri(40, 90), v2 = this._ri(40, 90), h = this._ri(2, 5);
+      return this._input(`\u7532\u3001\u4E59\u4E24\u8F66\u540C\u65F6\u4ECE\u4E24\u5730\u76F8\u5411\u800C\u884C\uFF0C\u7532\u8F66\u6BCF\u5C0F\u65F6\u884C ${v1} \u5343\u7C73\uFF0C\u4E59\u8F66\u6BCF\u5C0F\u65F6\u884C ${v2} \u5343\u7C73\uFF0C${h} \u5C0F\u65F6\u540E\u76F8\u9047\u3002\u4E24\u5730\u76F8\u8DDD\u591A\u5C11\u5343\u7C73\uFF1F`, "\u76F8\u9047\u95EE\u9898", (v1 + v2) * h, "\u5148\u7B97\u4E24\u8F66\u6BCF\u5C0F\u65F6\u5171\u884C\u591A\u5C11\u5343\u7C73\uFF0C\u518D\u4E58\u65F6\u95F4\u3002", kp);
+    }
+    if (t === 4) {
+      const boxes = this._ri(4, 9), per = this._ri(6, 12);
+      return this._input(`\u5B66\u6821\u4E70\u4E86 ${boxes} \u7BB1\u7EB8\u5F20\uFF0C\u6BCF\u7BB1 ${per} \u5305\uFF0C\u5DF2\u7ECF\u7528\u6389 ${boxes + per} \u5305\uFF0C\u8FD8\u5269\u591A\u5C11\u5305\uFF1F`, "\u4E24\u6B65\u5E94\u7528\u9898", boxes * per - (boxes + per), "\u5148\u7B97\u4E00\u5171\u6709\u591A\u5C11\u5305\uFF0C\u518D\u51CF\u53BB\u7528\u6389\u7684\u3002", kp);
+    }
+    const price = this._ri(8, 20), n = this._ri(3, 7), other = this._ri(5, 15);
+    return this._input(`\u4E70 ${n} \u4E2A\u7B14\u8BB0\u672C\uFF0C\u6BCF\u4E2A ${price} \u5143\uFF1B\u53C8\u4E70\u4E00\u652F ${other * 2} \u5143\u7684\u94A2\u7B14\u3002\u4E00\u5171\u82B1\u4E86\u591A\u5C11\u5143\uFF1F`, "\u4E24\u6B65\u5E94\u7528\u9898", price * n + other * 2, "\u5206\u522B\u7B97\u4E24\u6837\u7684\u4EF7\u94B1\uFF0C\u518D\u52A0\u8D77\u6765\u3002", kp);
   }
   // ---------- 北师大版四年级下册 ----------
   _genDecimalAddSub() {
